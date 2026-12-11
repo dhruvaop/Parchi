@@ -63,6 +63,10 @@ public class PublicService {
         return new PublicShop(s.slug(), s.name(), s.whatsapp() == null ? null : "91" + s.whatsapp(), s.address(), s.roundOff(), s.lang(), items);
     }
 
+    public long shopId(String slug) {
+        return findShop(slug).id();
+    }
+
     private ShopRow findShop(String slug) {
         String norm = slug == null ? "" : slug.toLowerCase(Locale.ROOT);
         if (!Slugs.VALID.matcher(norm).matches()) {
@@ -85,7 +89,19 @@ public class PublicService {
 
     @Transactional
     public GuestParchiCreated submit(String slug, CreateGuestParchiRequest r, String ip) {
-        ShopRow shop = findShop(slug);
+        return create(findShop(slug), r, ip, true);
+    }
+
+    /** Shopkeeper walk-in / quick-bill parchi: origin SHOP, no guest token. */
+    @Transactional
+    public GuestParchiCreated submitForShop(long shopId, CreateGuestParchiRequest r, String ip) {
+        ShopRow shop = jdbc.queryForObject("SELECT id, shop_slug, shop_name, whatsapp_number, address, round_off_mode, default_language FROM shops WHERE id = ?",
+                (rs, i) -> new ShopRow(rs.getLong("id"), rs.getString("shop_slug"), rs.getString("shop_name"), rs.getString("whatsapp_number"),
+                        rs.getString("address"), rs.getString("round_off_mode"), rs.getString("default_language")), shopId);
+        return create(shop, r, ip, false);
+    }
+
+    private GuestParchiCreated create(ShopRow shop, CreateGuestParchiRequest r, String ip, boolean guest) {
         String phone = Identifiers.phoneOrNull(r.customerPhone(), "customerPhone");
         String name = r.customerName().trim();
         if (name.isEmpty()) {
@@ -138,33 +154,43 @@ public class PublicService {
             warnings.add("A very similar parchi was sent in the last 15 minutes");
         }
 
-        byte[] raw = new byte[32];
-        RNG.nextBytes(raw);                                           // 256-bit CSPRNG token
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
-        String tokenHash = Hashes.sha256Hex(token);                   // only the hash is stored; the token is never logged
+        String token = null;
+        String tokenHash = null;
+        if (guest) {
+            byte[] raw = new byte[32];
+            RNG.nextBytes(raw);                                       // 256-bit CSPRNG token
+            token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+            tokenHash = Hashes.sha256Hex(token);                      // only the hash is stored; the token is never logged
+        }
 
         String status = anyMissing ? "DRAFT" : "ESTIMATED";
         long orderId = insertReturningId(
                 "INSERT INTO parchi_orders (shop_id, customer_name, customer_phone, raw_parchi_text, content_hash, guest_token_hash, "
-                        + "origin, status, payment_status, estimated_subtotal, version) VALUES (?, ?, ?, ?, ?, ?, 'PUBLIC', ?, 'UNPAID', ?, 0)",
-                shop.id(), name, phone, rawText, contentHash, tokenHash, status, subtotal);
+                        + "origin, status, payment_status, estimated_subtotal, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'UNPAID', ?, 0)",
+                shop.id(), name, phone, rawText, contentHash, tokenHash, guest ? "PUBLIC" : "SHOP", status, subtotal);
 
         List<GuestLine> out = new ArrayList<>();
         for (Priced p : priced) {
             long lineId = insertReturningId(
                     "INSERT INTO parchi_lines (parchi_order_id, rate_card_item_id, raw_line_text, requested_type, requested_qty, requested_unit, "
-                            + "unit_rate_snapshot, estimated_line_total, line_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    orderId, p.itemId, p.raw, p.type, p.qty, p.unit, p.snapshot, p.total, p.lineStatus);
+                            + "unit_rate_snapshot, rate_unit_snapshot, estimated_line_total, line_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    orderId, p.itemId, p.raw, p.type, p.qty, p.unit, p.snapshot, p.snapshot == null ? null : p.rateUnit, p.total, p.lineStatus);
             out.add(new GuestLine(lineId, p.itemId, p.canonicalName, p.raw, p.type, p.qty, p.unit, p.snapshot, p.total, p.lineStatus));
         }
         OffsetDateTime createdAt = jdbc.queryForObject("SELECT created_at FROM parchi_orders WHERE id = ?", OffsetDateTime.class, orderId);
 
-        audit.log(AuditService.PARCHI_SUBMITTED, null, shop.id(), ip, Map.of("parchiId", orderId, "lines", priced.size(), "status", status));
+        audit.log(AuditService.PARCHI_SUBMITTED, null, shop.id(), ip, Map.of("parchiId", orderId, "lines", priced.size(), "status", status,
+                "origin", guest ? "PUBLIC" : "SHOP"));
         return new GuestParchiCreated(orderId, orderId, token, status, subtotal, subtotal, duplicate, warnings, out, createdAt);
     }
 
     private record Priced(Long itemId, String canonicalName, String raw, String type, BigDecimal qty, String unit,
-                          BigDecimal snapshot, BigDecimal total, String lineStatus) {}
+                          BigDecimal snapshot, BigDecimal total, String lineStatus, String rateUnit) {
+        Priced(Long itemId, String canonicalName, String raw, String type, BigDecimal qty, String unit,
+               BigDecimal snapshot, BigDecimal total, String lineStatus) {
+            this(itemId, canonicalName, raw, type, qty, unit, snapshot, total, lineStatus, null);
+        }
+    }
 
     private Priced price(GuestLineRequest l, Map<Long, RateCardItemDto> items) {
         String type = l.requestedType().trim().toUpperCase(Locale.ROOT);
@@ -185,16 +211,16 @@ public class PublicService {
                 return new Priced(null, null, raw, type, qty, unit, null, amount, "MISSING_RATE");
             }
             return new Priced(item.id(), item.canonicalName(), raw, type, qty, unit, item.ratePerBaseUnit(), amount,
-                    item.inStock() ? "MATCHED" : "OUT_OF_STOCK");
+                    item.inStock() ? "MATCHED" : "OUT_OF_STOCK", item.baseUnit());
         }
         if (item == null) { // unknown / inactive / other-shop id, or a free-text note line
             return new Priced(null, null, raw, type, qty, unit, null, null, "MISSING_RATE");
         }
         BigDecimal total = Pricing.quantityLineTotal(type, qty, unit, item.baseUnit(), item.ratePerBaseUnit());
         if (!item.inStock()) { // keep the snapshot for the shopkeeper but do not charge for it in the estimate
-            return new Priced(item.id(), item.canonicalName(), raw, type, qty, unit, item.ratePerBaseUnit(), null, "OUT_OF_STOCK");
+            return new Priced(item.id(), item.canonicalName(), raw, type, qty, unit, item.ratePerBaseUnit(), null, "OUT_OF_STOCK", item.baseUnit());
         }
-        return new Priced(item.id(), item.canonicalName(), raw, type, qty, unit, item.ratePerBaseUnit(), total, "MATCHED");
+        return new Priced(item.id(), item.canonicalName(), raw, type, qty, unit, item.ratePerBaseUnit(), total, "MATCHED", item.baseUnit());
     }
 
     private String contentHash(long shopId, String phone, List<Priced> lines) {

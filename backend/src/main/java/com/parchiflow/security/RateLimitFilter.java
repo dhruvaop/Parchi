@@ -22,7 +22,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Set<String> AUTH = Set.of("/api/auth/register", "/api/auth/login");
-    private static final Pattern PUBLIC_PARCHI = Pattern.compile("^/api/public/shops/([A-Za-z0-9-]{1,60})/parchis$");
+    private static final Pattern PUBLIC_PARCHI = Pattern.compile("^/api/public/shops/([A-Za-z0-9-]{1,60})/parchis(/parse)?$");
 
     private final RateLimiter limiter;
     private final int publicIpLimit;
@@ -85,9 +85,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
         long retryAfter;
         Matcher m = PUBLIC_PARCHI.matcher(uri);
         if (m.matches()) {
-            retryAfter = limiter.tryAcquire(req.getRemoteAddr() + "|public-parchi", publicIpLimit);
+            String kind = m.group(2) == null ? "public-parchi" : "public-parse";   // submit and parse have separate buckets
+            retryAfter = limiter.tryAcquire(req.getRemoteAddr() + "|" + kind, publicIpLimit);
             if (retryAfter == 0) {
-                retryAfter = limiter.tryAcquire("shop|" + m.group(1).toLowerCase(Locale.ROOT), publicShopLimit);
+                retryAfter = limiter.tryAcquire(kind + "|shop|" + m.group(1).toLowerCase(Locale.ROOT), publicShopLimit);
             }
         } else {
             retryAfter = limiter.tryAcquire(req.getRemoteAddr() + "|" + uri);

@@ -60,11 +60,12 @@ public class SecurityConfig {
                 a.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll();
                 a.requestMatchers(HttpMethod.GET, "/api/public/shops/{slug}").permitAll();
                 a.requestMatchers(HttpMethod.POST, "/api/public/shops/{slug}/parchis").permitAll();
+                a.requestMatchers(HttpMethod.POST, "/api/public/shops/{slug}/parchis/parse").permitAll();
                 a.requestMatchers(HttpMethod.GET, "/api/public/parchis/{id}").permitAll();
                 if (props.swagger() != null && props.swagger().enabled()) {
                     a.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                 }
-                a.requestMatchers("/api/shop/**", "/api/rate-card/**").hasRole("SHOPKEEPER");
+                a.requestMatchers("/api/shop/**", "/api/rate-card/**", "/api/parchis/**", "/api/udhaar/**").hasRole("SHOPKEEPER");
                 a.requestMatchers("/api/**").authenticated();
                 a.anyRequest().denyAll();
             })

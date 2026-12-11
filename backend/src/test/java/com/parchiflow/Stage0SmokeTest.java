@@ -40,7 +40,7 @@ class Stage0SmokeTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.app").value("ParchiFlow"))
-                .andExpect(jsonPath("$.stage").value(2));
+                .andExpect(jsonPath("$.stage").value(4));
     }
 
     @Test
@@ -57,8 +57,8 @@ class Stage0SmokeTest {
     @Test
     void flywayV1AppliedAndCoreTablesExist() {
         Integer applied = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" IN ('1','2','3','4') AND \"success\" = TRUE", Integer.class);
-        assertThat(applied).isEqualTo(4);
+                "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" IN ('1','2','3','4','5') AND \"success\" = TRUE", Integer.class);
+        assertThat(applied).isEqualTo(5);
         for (String t : List.of("users", "shops", "rate_card_items", "rate_history", "parchi_orders", "parchi_lines", "udhaar_records", "audit_logs")) {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + t, Integer.class)).as(t).isNotNull();
         }

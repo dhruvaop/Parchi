@@ -3,6 +3,8 @@ import { Check, Copy, Link2, Loader2, LogOut, MessageCircle, Store } from "lucid
 import { useAuth } from "@/auth/AuthContext";
 import { Field } from "@/components/Field";
 import { RateCardTab } from "@/components/RateCardTab";
+import { ParchisTab } from "@/components/ParchisTab";
+import { UdhaarTab } from "@/components/UdhaarTab";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,7 +18,7 @@ export function ShopDashboard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [tab, setTab] = useState<"rates" | "shop">("rates");
+  const [tab, setTab] = useState<"parchis" | "rates" | "udhaar" | "shop">("parchis");
   const [copied, setCopied] = useState(false);
   if (!session) return null;
   const { shop, user, token } = session;
@@ -102,16 +104,18 @@ export function ShopDashboard() {
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="tablist">
-        {(["rates", "shop"] as const).map((k) => (
+      <div className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1" role="tablist">
+        {(["parchis", "rates", "udhaar", "shop"] as const).map((k) => (
           <Button key={k} type="button" role="tab" aria-selected={tab === k} size="sm"
             variant={tab === k ? "default" : "ghost"} onClick={() => setTab(k)}>
-            {k === "rates" ? t.navRateCard : t.navShop}
+            {k === "rates" ? t.navRateCard : k === "parchis" ? t.navParchis : k === "udhaar" ? t.navUdhaar : t.navShop}
           </Button>
         ))}
       </div>
 
       {tab === "rates" && <RateCardTab />}
+      {tab === "parchis" && <ParchisTab />}
+      {tab === "udhaar" && <UdhaarTab />}
 
       {tab === "shop" && (
       <Card>

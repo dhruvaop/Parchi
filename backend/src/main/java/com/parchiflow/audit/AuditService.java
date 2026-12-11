@@ -21,6 +21,10 @@ public class AuditService {
     public static final String RATE_ITEM_UPDATED = "RATE_ITEM_UPDATED";
     public static final String RATE_ITEM_DELETED = "RATE_ITEM_DELETED";
     public static final String PARCHI_SUBMITTED = "PARCHI_SUBMITTED";
+    public static final String PARCHI_RECONCILED = "PARCHI_RECONCILED";
+    public static final String PARCHI_FINALIZED = "PARCHI_FINALIZED";
+    public static final String UDHAAR_DEBIT = "UDHAAR_DEBIT";
+    public static final String UDHAAR_SETTLED = "UDHAAR_SETTLED";
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();

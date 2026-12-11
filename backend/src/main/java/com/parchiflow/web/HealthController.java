@@ -13,7 +13,7 @@ public class HealthController {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "UP");
         body.put("app", "ParchiFlow");
-        body.put("stage", 2);
+        body.put("stage", 4);
         return body;
     }
 }

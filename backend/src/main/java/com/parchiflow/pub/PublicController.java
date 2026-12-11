@@ -16,15 +16,24 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Zero-login customer endpoints. Exactly three routes; each is listed explicitly in SecurityConfig. */
+/** Zero-login customer endpoints. Exactly four routes; each is listed explicitly in SecurityConfig. */
 @RestController
 @RequestMapping("/api/public")
 public class PublicController {
 
     private final PublicService service;
+    private final com.parchiflow.parser.ParseService parse;
 
-    public PublicController(PublicService service) {
+    public PublicController(PublicService service, com.parchiflow.parser.ParseService parse) {
         this.service = service;
+        this.parse = parse;
+    }
+
+    /** Deterministic shorthand parse preview against the shop's active rate card. Rate-limited (per IP + per shop). */
+    @PostMapping("/shops/{slug}/parchis/parse")
+    public com.parchiflow.parser.ParseDtos.ParseParchiResponse parse(@PathVariable String slug,
+                                                                     @Valid @RequestBody com.parchiflow.parser.ParseDtos.ParseParchiRequest body) {
+        return parse.parse(service.shopId(slug), body.rawText());
     }
 
     @GetMapping("/shops/{slug}")

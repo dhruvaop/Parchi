@@ -207,3 +207,103 @@ export const getGuestParchi = async (id: number, guestToken: string): Promise<Gu
   if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
   return (await res.json()) as GuestParchiView;
 };
+
+// ------------------------------------------------------------------ Stage 3: deterministic shorthand parser
+
+export type ParsedLine = {
+  lineIndex: number;
+  rawLineText: string;
+  normalizedText: string;
+  itemKey: string | null;
+  matched: boolean;
+  rateCardItemId: number | null;
+  canonicalName: string | null;
+  requestedType: RequestedType;
+  requestedQty: number;
+  requestedUnit: string;
+  budgetRupees: number | null;
+  unitRateSnapshot: number | null;
+  estimatedLineTotal: number | null;
+  lineStatus: string;
+  confidence: string;
+  reason: string | null;
+  warnings: string[];
+};
+export type ParseResponse = { parsedLines: ParsedLine[]; estimatedSubtotal: number; unmatchedCount: number; ignoredLines: string[] };
+
+export const parsePublic = (slug: string, rawText: string) =>
+  request<ParseResponse>(`/api/public/shops/${slugPath(slug)}/parchis/parse`, { method: "POST", body: { rawText } });
+export const parseShop = (token: string, rawText: string) =>
+  request<ParseResponse>("/api/parchis/parse", { method: "POST", token, body: { rawText } });
+
+/** Parsed line -> submit line (unpriced/mismatched lines go as free-text notes so the server never rejects them). */
+export function parsedToLine(p: ParsedLine): GuestLineInput {
+  return {
+    rateCardItemId: p.lineStatus === "MISSING_RATE" ? null : p.rateCardItemId,
+    rawLineText: p.rawLineText.slice(0, 120),
+    requestedType: p.requestedType,
+    requestedQty: p.requestedQty,
+    requestedUnit: p.requestedUnit,
+  };
+}
+
+// ------------------------------------------------------------------ Stage 4: shopkeeper parchis + udhaar
+
+export type ParchiSummary = {
+  id: number; customerName: string | null; customerPhone: string | null; origin: string; status: string; paymentStatus: string;
+  paymentMode: string | null; estimatedSubtotal: number | null; finalPayable: number | null; lineCount: number; version: number; createdAt: string;
+};
+export type ParchiLine = {
+  id: number; rateCardItemId: number | null; canonicalName: string | null; rawLineText: string | null; requestedType: RequestedType;
+  requestedQty: number; requestedUnit: string; actualQty: number | null; actualUnit: string | null; unitRateSnapshot: number | null;
+  rateUnit: string | null; estimatedLineTotal: number | null; actualLineTotal: number | null; lineStatus: string;
+};
+export type ParchiDetail = {
+  id: number; shopName: string; customerName: string | null; customerPhone: string | null; origin: string; status: string;
+  paymentStatus: string; paymentMode: string | null; estimatedSubtotal: number | null; actualSubtotal: number | null; roundOff: number | null;
+  finalPayable: number | null; version: number; createdAt: string; lines: ParchiLine[]; udhaarRecorded: boolean; warnings: string[];
+  shareText: string; whatsappShareUrl: string;
+};
+export type ReconcileLineInput = {
+  lineId: number; actualQty?: string | null; actualUnit?: string | null; lineStatus: string; overrideUnitRate?: string | null;
+};
+
+export const listParchis = (token: string, status?: string) =>
+  request<ParchiSummary[]>(`/api/parchis?size=50${status ? `&status=${encodeURIComponent(status)}` : ""}`, { token });
+export const getParchi = (token: string, id: number) => request<ParchiDetail>(`/api/parchis/${id}`, { token });
+export const createShopParchi = (token: string, body: GuestParchiInput) =>
+  request<ParchiDetail>("/api/parchis", { method: "POST", token, body });
+export const reconcileParchi = (token: string, id: number, body: { version: number; finalize?: boolean; lines: ReconcileLineInput[] }) =>
+  request<ParchiDetail>(`/api/parchis/${id}/reconcile`, { method: "PUT", token, body });
+
+export type UdhaarEntry = {
+  id: number; customerRef: string; customerName: string | null; customerPhone: string | null; parchiOrderId: number | null;
+  entryType: "DEBIT" | "CREDIT"; amount: number; balanceAfter: number; status: string; note: string | null; createdAt: string;
+};
+export type CustomerBalance = {
+  customerRef: string; customerName: string | null; customerPhone: string | null; balance: number; status: string; lastEntryId: number;
+  lastEntryAt: string; whatsappReminderUrl: string | null;
+};
+export type UdhaarLedger = { customers: CustomerBalance[]; entries: UdhaarEntry[]; totalOutstanding: number };
+
+export const getUdhaar = (token: string) => request<UdhaarLedger>("/api/udhaar", { token });
+export const addUdhaar = (token: string, body: { customerRef?: string; customerName?: string; customerPhone?: string; parchiOrderId?: number; amount: string; note?: string; overrideLimit?: boolean }) =>
+  request<UdhaarEntry>("/api/udhaar", { method: "POST", token, body });
+export const settleUdhaar = (token: string, id: number, amount: string) =>
+  request<UdhaarEntry>(`/api/udhaar/${id}/settle`, { method: "PATCH", token, body: { amount } });
+
+/**
+ * Verified wa.me link: the server URL is used only if it is on https://wa.me/ with a digits-only path and its text decodes to the
+ * plain share text; otherwise we rebuild it with encodeURIComponent. Never rendered as HTML.
+ */
+export function safeWaMe(serverUrl: string | null, text: string, phone91?: string | null): string {
+  const fallback = `https://wa.me/${phone91 && /^91[6-9]\d{9}$/.test(phone91) ? phone91 : ""}?text=${encodeURIComponent(text)}`;
+  if (!serverUrl) return fallback;
+  const m = /^https:\/\/wa\.me\/(\d{0,15})\?text=([A-Za-z0-9%._~-]*)$/.exec(serverUrl);
+  if (!m) return fallback;
+  try {
+    return decodeURIComponent(m[2]) === text ? serverUrl : fallback;
+  } catch {
+    return fallback;
+  }
+}

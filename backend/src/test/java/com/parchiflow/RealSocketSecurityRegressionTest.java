@@ -116,6 +116,18 @@ class RealSocketSecurityRegressionTest {
         assertThat(postJson("/api/public/shops/no-such-shop/parchis", body).status()).isEqualTo(429);
     }
 
+    @Test
+    void percentEncodedParsePathIsRateLimited() throws IOException {
+        String body = "{\"rawText\":\"1 kg atta\"}";
+        for (int i = 0; i < 10; i++) postJson("/api/public/shops/no-such-shop/parchis/parse", body);
+        for (int i = 0; i < 10; i++) postJson("/api/public/shops/no-such-shop/parchis/p%61rse", body);
+        Resp limited = postJson("/api/public/shops/no-such-shop/parchis/p%61rse", body);
+        assertThat(limited.status()).isEqualTo(429);
+        assertThat(postJson("/api/public/shops/no-such-shop/parchis/parse", body).status()).isEqualTo(429);
+        // submit bucket is separate from the parse bucket
+        assertThat(postJson("/api/public/shops/no-such-shop/parchis", "{}").status()).isEqualTo(400);
+    }
+
     private Resp chunkedForm(String method, String target, int bytes) throws IOException {
         byte[] body = ("a=" + "x".repeat(bytes)).getBytes(StandardCharsets.US_ASCII);
         String head = method + " " + target + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n"

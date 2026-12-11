@@ -71,11 +71,25 @@ The frontend keeps the JWT **in memory only** (reload = signed out; no refresh t
 - Audit events added: `RATE_ITEM_CREATED`, `RATE_ITEM_UPDATED`, `RATE_ITEM_DELETED`, `PARCHI_SUBMITTED` (no PII/tokens).
 - Frontend: Rate Card tab on the dashboard (with copyable `/p/<shopSlug>` link) and the zero-login customer builder at `/p/:shopSlug` (client-side pathname routing; the dev server and any static host must fall back to `index.html`). 12 UI languages (172 keys each, `frontend/src/i18n/messages.json`). The guest token lives in component memory only.
 
-## Security baseline (Stage 0–2)
+## Stage 3 + 4 API (parser, parchi queue, weigh-in, wa.me, udhaar)
+| Method & path | Auth | Notes |
+|---|---|---|
+| `POST /api/public/shops/{slug}/parchis/parse` | public | `{rawText}` ≤ 2000 chars; deterministic 12-language parser (no AI); 20/min/IP + 60/min/shop (own buckets) |
+| `POST /api/parchis/parse` | `SHOPKEEPER` | same parser against the caller's own rate card |
+| `GET /api/parchis?status=&page=&size=` · `GET /api/parchis/{id}` · `POST /api/parchis` | `SHOPKEEPER` | queue (newest first), detail with `shareText` + `whatsappShareUrl`, walk-in/quick-bill (origin `SHOP`) |
+| `PUT /api/parchis/{id}/reconcile` | `SHOPKEEPER` | `{version, finalize?, paymentMode?, lines:[{lineId, actualQty, actualUnit, lineStatus, overrideUnitRate?, substitutedItemId?, substitutionNote?}]}`; stale `version` or edits after finalization → `409`; missing rate on finalize → `422` |
+| `GET /api/udhaar` · `POST /api/udhaar` · `PATCH /api/udhaar/{id}/settle` | `SHOPKEEPER` | append-only ledger; server-computed `balance_after`; over-settlement → `422`; limit (`udhaar_default_limit`) → `422` unless `overrideLimit` |
+
+- Parser dictionary: `backend/src/main/resources/parser/multilang_dictionary.json` (digits for 9 Indic scripts, fractions/modifiers, units, budget regexes, 60 staples / 1,485 aliases). NFC → control-char strip → wa.me unwrap → digit folding → split → budget → longest alias n-gram → quantity/unit.
+- `wa.me` links use `UriUtils.encode(text, UTF_8)` (RFC 3986: `%20`, `%0A`, `+`→`%2B`), text capped at 1,500 chars on a line boundary, phone path digits-only (`91` + valid 10-digit mobile) or omitted. The frontend only uses the server URL after checking it decodes to the plain `shareText`; otherwise it rebuilds with `encodeURIComponent`.
+- Money `DECIMAL(10,2)`, quantities `DECIMAL(10,3)`, `HALF_UP`, one rounding per line; `unit_rate_snapshot` (+ `rate_unit_snapshot`, V5) is frozen at submission and only replaced for `SUBSTITUTED` lines or a first-time `overrideUnitRate` on a missing-rate line.
+- Audit: `PARCHI_RECONCILED`, `PARCHI_FINALIZED`, `UDHAAR_DEBIT`, `UDHAAR_SETTLED`.
+
+## Security baseline (Stage 0–4)
 - Secrets only via env / gitignored `.env`; fail-fast startup validation.
 - Stateless sessions, no cookies; CSRF disabled **deliberately** (Bearer-only MVP); exact-origin CORS (no `*`, no credentials).
 - Headers: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, strict CSP, `Cache-Control: no-store`.
-- Public routes are exact: `GET /api/public/health`, `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/public/shops/{slug}`, `POST /api/public/shops/{slug}/parchis`, `GET /api/public/parchis/{id}`. Every other `/api/**` needs a Bearer JWT (HS256 pinned; `exp` required; `role` allowlist `SHOPKEEPER`; numeric `sub`; user + shop re-read from the DB); everything non-`/api` is denied.
+- Public routes are exact: `GET /api/public/health`, `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/public/shops/{slug}`, `POST /api/public/shops/{slug}/parchis`, `POST /api/public/shops/{slug}/parchis/parse`, `GET /api/public/parchis/{id}`. Every other `/api/**` needs a Bearer JWT (HS256 pinned; `exp` required; `role` allowlist `SHOPKEEPER`; numeric `sub`; user + shop re-read from the DB); everything non-`/api` is denied.
 - `audit_logs` (append-only; insert-only service) records `AUTH_REGISTER`, `AUTH_LOGIN_SUCCESS`, `AUTH_LOGIN_FAILED`, `AUTH_LOCKOUT`, `SHOP_UPDATED`.
 - `spring.flyway.clean-disabled=true`; `ALLOWED_ORIGIN` is trimmed and must be a bare `http(s)://host[:port]`.
 - Errors are `{timestamp,status,error,message,path}` — no stack traces. Unknown JSON fields are rejected.

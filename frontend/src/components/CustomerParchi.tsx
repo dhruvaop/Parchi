@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CheckCircle2, Loader2, Plus, ShoppingBasket, Trash2 } from "lucide-react";
 import { Field } from "@/components/Field";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { QuickParse } from "@/components/QuickParse";
 import { useUnitLabel } from "@/components/UnitText";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { LANGUAGES, fmt, hasSavedLang, useI18n, type LangCode } from "@/i18n";
 import {
-  ApiError, getGuestParchi, getPublicShop, submitGuestParchi,
+  ApiError, getGuestParchi, getPublicShop, parsePublic, parsedToLine, submitGuestParchi, type ParsedLine,
   type BaseUnit, type GuestLine, type GuestLineInput, type GuestParchiView, type PublicItem, type PublicShop,
 } from "@/lib/api";
 import { errorText } from "@/lib/errors";
@@ -21,6 +22,7 @@ type DraftLine = {
   text: string;
   qty: string;
   unit: BaseUnit;
+  parsed?: ParsedLine; // from the shorthand parser (priced by the server preview)
 };
 
 let nextKey = 1;
@@ -58,6 +60,12 @@ export function CustomerParchi({ slug }: { slug: string }) {
     let sum = 0n;
     let unpriced = 0;
     const per = lines.map((l) => {
+      if (l.parsed) {
+        if (l.parsed.estimatedLineTotal === null || l.parsed.lineStatus === "OUT_OF_STOCK") { unpriced += 1; return null; }
+        const p = toPaise(l.parsed.estimatedLineTotal);
+        sum += p;
+        return p;
+      }
       const q = toMilli(l.qty);
       if (!l.item || q === null) { unpriced += l.item ? 0 : 1; return null; }
       const p = lineTotalPaise(q, l.unit, l.item.baseUnit, toPaise(l.item.ratePerBaseUnit));
@@ -86,7 +94,7 @@ export function CustomerParchi({ slug }: { slug: string }) {
     const name = String(f.get("customerName") ?? "").trim();
     const phone = String(f.get("customerPhone") ?? "").trim();
     if (!name || lines.length === 0) return;
-    const payload: GuestLineInput[] = lines.map((l) => ({
+    const payload: GuestLineInput[] = lines.map((l) => l.parsed ? parsedToLine(l.parsed) : ({
       rateCardItemId: l.item ? l.item.id : null,
       rawLineText: `${formatQty(Number(toMilli(l.qty)) / 1000)} ${unitLabel(l.unit)} ${l.text}`.slice(0, 120),
       requestedType: typeForUnit(l.unit),
@@ -144,6 +152,14 @@ export function CustomerParchi({ slug }: { slug: string }) {
               </CardContent>
             </Card>
 
+            <QuickParse
+              parse={(text) => parsePublic(slug, text)}
+              onAdd={(ps) => setLines((ls) => [...ls, ...ps.slice(0, Math.max(0, 50 - ls.length)).map((p) => ({
+                key: nextKey++, item: null, text: p.canonicalName ?? p.rawLineText,
+                qty: String(p.requestedQty), unit: (p.requestedUnit === "INR" ? "PCS" : p.requestedUnit) as BaseUnit, parsed: p,
+              }))])}
+            />
+
             <Card>
               <CardHeader><CardTitle className="text-base">{t.pubCustomNote}</CardTitle><CardDescription>{t.unmHelp}</CardDescription></CardHeader>
               <CardContent className="flex flex-wrap items-end gap-2">
@@ -176,7 +192,7 @@ export function CustomerParchi({ slug }: { slug: string }) {
                           <li key={l.key} className="flex items-center justify-between gap-3 p-3 text-sm">
                             <div className="min-w-0">
                               <p className="truncate font-medium">{l.text}</p>
-                              <p className="text-muted-foreground">{formatQty(Number(toMilli(l.qty) ?? 0n) / 1000)} {unitLabel(l.unit)}</p>
+                              <p className="text-muted-foreground">{l.parsed?.requestedType === "AMOUNT_INR" ? formatRupees(l.parsed.requestedQty) : `${formatQty(Number(toMilli(l.qty) ?? 0n) / 1000)} ${unitLabel(l.unit)}`}</p>
                             </div>
                             <div className="flex items-center gap-2">
                               {p !== null && p !== undefined ? <span>{formatPaise(p)}</span> : <Badge variant="outline">{t.unmQuoteLater}</Badge>}
