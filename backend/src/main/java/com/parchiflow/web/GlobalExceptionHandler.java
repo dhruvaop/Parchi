@@ -21,6 +21,17 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ApiError> api(ApiException ex, HttpServletRequest req) {
+        return build(ex.status(), ex.getMessage(), req);
+    }
+
+    @ExceptionHandler(org.springframework.dao.DuplicateKeyException.class)
+    public ResponseEntity<ApiError> duplicate(org.springframework.dao.DuplicateKeyException ex, HttpServletRequest req) {
+        // Race lost against a unique constraint (phone/email/slug). Never echo constraint/SQL details.
+        return build(HttpStatus.CONFLICT, "Already exists", req);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> validation(MethodArgumentNotValidException ex, HttpServletRequest req) {
         // Field names + constraint messages only; never echo rejected values back.

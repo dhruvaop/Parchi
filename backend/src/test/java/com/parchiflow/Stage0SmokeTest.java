@@ -40,7 +40,7 @@ class Stage0SmokeTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.app").value("ParchiFlow"))
-                .andExpect(jsonPath("$.stage").value(0));
+                .andExpect(jsonPath("$.stage").value(1));
     }
 
     @Test
@@ -57,18 +57,22 @@ class Stage0SmokeTest {
     @Test
     void flywayV1AppliedAndCoreTablesExist() {
         Integer applied = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" = '1' AND \"success\" = TRUE", Integer.class);
-        assertThat(applied).isEqualTo(1);
-        for (String t : List.of("users", "shops", "rate_card_items", "rate_history", "parchi_orders", "parchi_lines", "udhaar_records")) {
-            Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM " + t, Integer.class);
-            assertThat(n).as(t).isZero();
+                "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" IN ('1','2','3') AND \"success\" = TRUE", Integer.class);
+        assertThat(applied).isEqualTo(3);
+        for (String t : List.of("users", "shops", "rate_card_items", "rate_history", "parchi_orders", "parchi_lines", "udhaar_records", "audit_logs")) {
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + t, Integer.class)).as(t).isNotNull();
         }
-        // shop_slug must be UNIQUE: two shops with the same slug are rejected
-        jdbc.update("INSERT INTO users(full_name, phone, password_hash) VALUES ('T', '9000000001', 'x')");
-        Long uid = jdbc.queryForObject("SELECT id FROM users WHERE phone = '9000000001'", Long.class);
-        jdbc.update("INSERT INTO shops(owner_user_id, shop_slug, shop_name) VALUES (?, 'dup-slug', 'A')", uid);
+        // shop_slug must be UNIQUE: two shops (different owners) with the same slug are rejected
+        jdbc.update("INSERT INTO users(full_name, phone, password_hash) VALUES ('T1', '9000000001', 'x')");
+        jdbc.update("INSERT INTO users(full_name, phone, password_hash) VALUES ('T2', '9000000002', 'x')");
+        Long u1 = jdbc.queryForObject("SELECT id FROM users WHERE phone = '9000000001'", Long.class);
+        Long u2 = jdbc.queryForObject("SELECT id FROM users WHERE phone = '9000000002'", Long.class);
+        jdbc.update("INSERT INTO shops(owner_user_id, shop_slug, shop_name) VALUES (?, 'dup-slug', 'A')", u1);
         org.junit.jupiter.api.Assertions.assertThrows(org.springframework.dao.DuplicateKeyException.class,
-                () -> jdbc.update("INSERT INTO shops(owner_user_id, shop_slug, shop_name) VALUES (?, 'dup-slug', 'B')", uid));
+                () -> jdbc.update("INSERT INTO shops(owner_user_id, shop_slug, shop_name) VALUES (?, 'dup-slug', 'B')", u2));
+        // solo MVP: one shop per owner
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.dao.DuplicateKeyException.class,
+                () -> jdbc.update("INSERT INTO shops(owner_user_id, shop_slug, shop_name) VALUES (?, 'other-slug', 'C')", u1));
     }
 
     @Test
@@ -86,8 +90,13 @@ class Stage0SmokeTest {
     }
 
     @Test
-    void unknownPublicRouteReturnsCleanJson404() throws Exception {
-        MvcResult r = mvc.perform(get("/api/public/nope"))
+    void unknownAuthenticatedRouteReturnsCleanJson404AndPublicWildcardsAreClosed() throws Exception {
+        // Stage 1: /api/public/** and /api/auth/** are no longer wildcards -> unknown paths need a token (401)
+        mvc.perform(get("/api/public/nope")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/nope")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/login")).andExpect(status().isUnauthorized());     // wrong method on exact endpoint
+        mvc.perform(post("/api/public/health")).andExpect(status().isUnauthorized()); // only GET is public
+        MvcResult r = mvc.perform(get("/api/nothing-here").header("Authorization", "Bearer " + validToken()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.message").value("Resource not found"))
@@ -97,18 +106,24 @@ class Stage0SmokeTest {
 
     @Test
     void malformedJsonReturnsClean400() throws Exception {
-        mvc.perform(post("/api/auth/anything").contentType(MediaType.APPLICATION_JSON).content("{bad"))
-                .andExpect(status().is4xxClientError()) // route not implemented yet; must still be a clean JSON 4xx, never 500
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{bad"))
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.timestamp").exists())
-                .andExpect(jsonPath("$.path").value("/api/auth/anything"));
+                .andExpect(jsonPath("$.path").value("/api/auth/login"));
     }
 
     @Test
     void validBearerJwtIsAcceptedPastSecurity() throws Exception {
-        String token = jwtService.issue(42L, "SHOPKEEPER");
-        // No controller yet -> 404 (not 401/403) proves authentication passed.
-        mvc.perform(get("/api/shops/1/rate-card").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        // Real user (JWT sub is resolved in the DB) -> 404 for a non-existent route proves authentication passed.
+        mvc.perform(get("/api/shops/1/rate-card").header(HttpHeaders.AUTHORIZATION, "Bearer " + validToken()))
                 .andExpect(status().isNotFound());
+        // A well-signed token for a user that does not exist is not authenticated.
+        mvc.perform(get("/api/shops/1/rate-card").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtService.issue(987654321L, "SHOPKEEPER")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private String validToken() throws Exception {
+        return TestData.register(mvc, TestData.registerBody(TestData.phone())).get("accessToken").asText();
     }
 
     @Test

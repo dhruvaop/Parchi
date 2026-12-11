@@ -3,18 +3,27 @@ package com.parchiflow.security;
 import com.parchiflow.config.AppProperties;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.Set;
+import java.util.regex.Pattern;
 import javax.crypto.SecretKey;
 import org.springframework.stereotype.Service;
 
-/** Minimal HS256 JWT helper. Algorithm is pinned by the HMAC key type: `alg=none` / RS* tokens are rejected. */
+/**
+ * HS256-only JWT helper. Rejects: unsigned (alg=none), other algorithms (HS384/HS512/RS*), wrong key, expired,
+ * missing `exp`, non-numeric `sub`, and any `role` outside the allowlist (v1: SHOPKEEPER only).
+ */
 @Service
 public class JwtService {
+
+    public static final Set<String> ALLOWED_ROLES = Set.of("SHOPKEEPER");
+    private static final Pattern NUMERIC_SUB = Pattern.compile("^[1-9][0-9]{0,17}$");
 
     private final SecretKey key;
     private final Duration ttl;
@@ -22,6 +31,10 @@ public class JwtService {
     public JwtService(AppProperties props) {
         this.key = Keys.hmacShaKeyFor(props.jwt().secret().getBytes(StandardCharsets.UTF_8));
         this.ttl = Duration.ofMinutes(props.jwt().accessTtlMinutes() > 0 ? props.jwt().accessTtlMinutes() : 15);
+    }
+
+    public long ttlSeconds() {
+        return ttl.toSeconds();
     }
 
     public String issue(long userId, String role) {
@@ -35,12 +48,29 @@ public class JwtService {
                 .compact();
     }
 
-    /** @throws JwtException if signature/alg/exp is invalid */
+    /** Verifies signature, HS256, and mandatory `exp`. @throws JwtException on any failure */
     public Claims parse(String token) {
-        return Jwts.parser()
-                .verifyWith(key)
-                .build()
-                .parseSignedClaims(token) // rejects unsigned (alg=none) tokens
-                .getPayload();
+        Jws<Claims> jws = Jwts.parser().verifyWith(key).build().parseSignedClaims(token); // rejects unsigned & expired
+        if (!"HS256".equals(jws.getHeader().getAlgorithm())) {
+            throw new JwtException("Unexpected JWT algorithm");
+        }
+        Claims claims = jws.getPayload();
+        if (claims.getExpiration() == null) { // jjwt only checks exp if present
+            throw new JwtException("JWT has no exp claim");
+        }
+        return claims;
+    }
+
+    /** Strict `role` + `sub` validation. @return numeric user id @throws JwtException if invalid */
+    public long validatedUserId(Claims claims) {
+        Object role = claims.get("role");
+        if (!(role instanceof String r) || !ALLOWED_ROLES.contains(r)) {
+            throw new JwtException("Missing or unknown role");
+        }
+        String sub = claims.getSubject();
+        if (sub == null || !NUMERIC_SUB.matcher(sub).matches()) {
+            throw new JwtException("Invalid sub");
+        }
+        return Long.parseLong(sub);
     }
 }

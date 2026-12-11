@@ -54,6 +54,31 @@ class StartupConfigValidatorTest {
     }
 
     @Test
+    void sloppyOriginsFailStartup() {
+        for (String origin : new String[] {"localhost:5173", "ftp://x.com", "http://x.com/path", "http://*.x.com"}) {
+            runner(GOOD, origin).run(ctx -> assertThat(ctx).hasFailed());
+        }
+    }
+
+    @Test
+    void originIsTrimmedAndAccepted() {
+        runner(GOOD, "  http://localhost:5173  ").run(ctx -> assertThat(ctx).hasNotFailed());
+    }
+
+    @Test
+    void swaggerRequiresLocalOrDevProfile() {
+        runner(GOOD, "http://localhost:5173").withPropertyValues("app.swagger.enabled=true")
+                .run(ctx -> {
+                    assertThat(ctx).hasFailed();
+                    assertThat(ctx.getStartupFailure()).rootCause().hasMessageContaining("SWAGGER_ENABLED");
+                });
+        runner(GOOD, "http://localhost:5173").withPropertyValues("app.swagger.enabled=true", "spring.profiles.active=prod")
+                .run(ctx -> assertThat(ctx).hasFailed());
+        runner(GOOD, "http://localhost:5173").withPropertyValues("app.swagger.enabled=true", "spring.profiles.active=local")
+                .run(ctx -> assertThat(ctx).hasNotFailed());
+    }
+
+    @Test
     void goodConfigStarts() {
         runner(GOOD, "http://localhost:5173").run(ctx -> assertThat(ctx).hasNotFailed());
     }

@@ -1,0 +1,20 @@
+import type { InputHTMLAttributes } from "react";
+import { Input } from "@/components/ui/input";
+import { useI18n } from "@/i18n";
+
+type Props = InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; optional?: boolean };
+
+export function Field({ label, hint, optional, id, ...rest }: Props) {
+  const { t } = useI18n();
+  const fieldId = id ?? `f-${rest.name}`;
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={fieldId} className="text-sm font-medium">
+        {label}
+        {optional && <span className="ml-1 font-normal text-muted-foreground">({t.optionalLabel})</span>}
+      </label>
+      <Input id={fieldId} {...rest} />
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}

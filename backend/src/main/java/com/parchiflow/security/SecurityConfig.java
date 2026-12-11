@@ -1,20 +1,16 @@
 package com.parchiflow.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.parchiflow.config.AppProperties;
-import com.parchiflow.web.ApiError;
+import com.parchiflow.config.OriginParser;
+import com.parchiflow.web.ErrorResponses;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.time.Instant;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -40,11 +36,9 @@ public class SecurityConfig {
 
     static final String CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
-    private final ObjectMapper errorMapper =
-            new ObjectMapper().registerModule(new JavaTimeModule()).disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, JwtService jwtService, AppProperties props) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, JwtService jwtService, AuthUserResolver resolver,
+                                    RateLimiter rateLimiter, AppProperties props) throws Exception {
         http
             .csrf(AbstractHttpConfigurer::disable) // stateless Bearer API; no cookie auth (see Stage 1 for refresh-cookie decision)
             .cors(Customizer.withDefaults())
@@ -61,24 +55,28 @@ public class SecurityConfig {
                 .cacheControl(Customizer.withDefaults()))                         // no-store on API responses
             .authorizeHttpRequests(a -> {
                 a.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
-                a.requestMatchers("/api/public/health", "/api/auth/**", "/api/public/**").permitAll();
+                // Exact endpoints only (no wildcards). Stage 2 adds its public routes explicitly.
+                a.requestMatchers(HttpMethod.GET, "/api/public/health").permitAll();
+                a.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll();
                 if (props.swagger() != null && props.swagger().enabled()) {
                     a.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                 }
+                a.requestMatchers("/api/shop/**").hasRole("SHOPKEEPER");
                 a.requestMatchers("/api/**").authenticated();
                 a.anyRequest().denyAll();
             })
             .exceptionHandling(e -> e
                 .authenticationEntryPoint((req, res, ex) -> writeError(req, res, HttpStatus.UNAUTHORIZED, "Authentication required"))
                 .accessDeniedHandler((req, res, ex) -> writeError(req, res, HttpStatus.FORBIDDEN, "Access denied")))
-            .addFilterBefore(new JwtAuthFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(new JwtAuthFilter(jwtService, resolver), UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(new RateLimitFilter(rateLimiter), JwtAuthFilter.class);
         return http.build();
     }
 
     @Bean
     CorsConfigurationSource corsConfigurationSource(AppProperties props) {
         CorsConfiguration cfg = new CorsConfiguration();
-        cfg.setAllowedOrigins(List.of(props.cors().allowedOrigin())); // exact origin only; never "*"
+        cfg.setAllowedOrigins(List.of(OriginParser.normalize(props.cors().allowedOrigin()))); // exact origin only; never "*"
         cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cfg.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Parchi-Token", "Idempotency-Key"));
         cfg.setAllowCredentials(false); // Bearer header auth; no cookies
@@ -94,10 +92,6 @@ public class SecurityConfig {
     }
 
     private void writeError(HttpServletRequest req, HttpServletResponse res, HttpStatus status, String message) throws IOException {
-        res.setStatus(status.value());
-        res.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        res.setCharacterEncoding("UTF-8");
-        errorMapper.writeValue(res.getWriter(),
-                new ApiError(Instant.now(), status.value(), status.getReasonPhrase(), message, req.getRequestURI()));
+        ErrorResponses.write(req, res, status, message);
     }
 }

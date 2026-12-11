@@ -9,3 +9,5 @@ app:
     secret: test-only-throwaway-secret-0123456789-abcdefghij
   cors:
     allowed-origin: http://localhost:5173
+  rate-limit:
+    auth-per-minute: 100000   # RateLimitTest overrides this to the real default
