@@ -99,7 +99,7 @@ public class ParchiService {
         String text = ShareText.forParchi(o.shopName(), o.id(), o.customerName(), o.status(), ls, o.est(), o.act(), o.roundOff(), o.fin());
         return new ParchiDetail(o.id(), o.shopName(), o.customerName(), o.phone(), o.origin(), o.status(), o.paymentStatus(), o.paymentMode(),
                 o.raw(), o.est(), o.act(), o.roundOff(), o.fin(), o.version(), o.createdAt(), o.finalizedAt(), ls,
-                udhaar != null && udhaar > 0, warnings, WhatsAppLink.cap(text), WhatsAppLink.build(o.phone(), text));
+                udhaar != null && udhaar > 0, warnings, text, WhatsAppLink.build(o.phone(), text));
     }
 
     // ------------------------------------------------------------------ reconcile

@@ -29,8 +29,9 @@ export function ParchisTab() {
   const [error, setError] = useState<string | null>(null);
   const [walkInName, setWalkInName] = useState("");
 
-  const handle = useCallback((e: unknown) => {
-    if (e instanceof ApiError && e.status === 401) { logout(); return; }
+  const handle = useCallback((e: unknown, opts?: { authFailure?: boolean }) => {
+    // Expired / invalid session token on an authenticated call -> sign out cleanly (the login screen's 401 keeps its message).
+    if (e instanceof ApiError && e.status === 401 && opts?.authFailure !== false) { logout(); return; }
     setError(errorText(e, t));
   }, [logout, t]);
 
@@ -114,6 +115,11 @@ function ReconcileView({ id, onBack }: { id: number; onBack: () => void }) {
   const [copied, setCopied] = useState(false);
   const [udhaarDone, setUdhaarDone] = useState(false);
 
+  const handle = useCallback((e: unknown) => {
+    if (e instanceof ApiError && e.status === 401) { logout(); return; }
+    setError(errorText(e, t));
+  }, [logout, t]);
+
   const load = useCallback((d: ParchiDetail) => {
     setP(d);
     const e: Record<number, Edit> = {};
@@ -129,9 +135,9 @@ function ReconcileView({ id, onBack }: { id: number; onBack: () => void }) {
 
   useEffect(() => {
     getParchi(token, id).then(load).catch((e: unknown) => {
-      if (e instanceof ApiError && e.status === 401) logout(); else setError(errorText(e, t));
+      handle(e);
     });
-  }, [token, id, load, logout, t]);
+  }, [token, id, load, handle]);
 
   const final = p !== null && (p.status === "FINALIZED" || p.status === "SETTLED" || p.status === "CANCELLED");
 
@@ -153,7 +159,7 @@ function ReconcileView({ id, onBack }: { id: number; onBack: () => void }) {
     try {
       load(await reconcileParchi(token, p.id, { version: p.version, finalize, lines }));
     } catch (err) {
-      setError(errorText(err, t));
+      handle(err);
       if (err instanceof ApiError && err.status === 409) getParchi(token, p.id).then(load).catch(() => undefined);
     } finally {
       setBusy(false);
@@ -168,7 +174,7 @@ function ReconcileView({ id, onBack }: { id: number; onBack: () => void }) {
       await addUdhaar(token, { parchiOrderId: p.id, amount: p.finalPayable.toFixed(2), overrideLimit: true });
       setUdhaarDone(true);
     } catch (err) {
-      setError(errorText(err, t));
+      handle(err);
     } finally {
       setBusy(false);
     }

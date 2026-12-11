@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -50,38 +51,51 @@ public class UdhaarService {
     }
 
     public UdhaarLedger ledger(AuthUser me, String customerRef, String status) {
-        List<UdhaarEntry> all = jdbc.query("SELECT * FROM udhaar_records WHERE shop_id = ? ORDER BY id DESC LIMIT 1000", MAPPER, me.shopId());
-        String shopName = jdbc.queryForObject("SELECT shop_name FROM shops WHERE id = ?", String.class, me.shopId());
+        long shopId = me.shopId();
+        // Per-customer CURRENT balance = that customer's latest row, computed over ALL rows of the shop (no row cap),
+        // so shops with more than 1,000 ledger rows still get exact balances and totalOutstanding.
+        List<UdhaarEntry> latest = jdbc.query("SELECT * FROM udhaar_records WHERE shop_id = ? AND id IN "
+                        + "(SELECT MAX(id) FROM udhaar_records WHERE shop_id = ? GROUP BY customer_ref) ORDER BY id DESC",
+                MAPPER, shopId, shopId);
+        // Most recent non-null name/phone per customer (a later settlement row may omit them).
+        Map<String, String> names = new HashMap<>();
+        jdbc.query("SELECT u.customer_ref, u.customer_name FROM udhaar_records u JOIN (SELECT customer_ref, MAX(id) AS mid FROM udhaar_records "
+                        + "WHERE shop_id = ? AND customer_name IS NOT NULL GROUP BY customer_ref) x ON u.id = x.mid WHERE u.shop_id = ?",
+                rs -> { names.put(rs.getString(1), rs.getString(2)); }, shopId, shopId);
+        Map<String, String> phones = new HashMap<>();
+        jdbc.query("SELECT u.customer_ref, u.customer_phone FROM udhaar_records u JOIN (SELECT customer_ref, MAX(id) AS mid FROM udhaar_records "
+                        + "WHERE shop_id = ? AND customer_phone IS NOT NULL GROUP BY customer_ref) x ON u.id = x.mid WHERE u.shop_id = ?",
+                rs -> { phones.put(rs.getString(1), rs.getString(2)); }, shopId, shopId);
+        String shopName = jdbc.queryForObject("SELECT shop_name FROM shops WHERE id = ?", String.class, shopId);
         Map<String, CustomerBalance> customers = new LinkedHashMap<>();
         BigDecimal total = BigDecimal.ZERO;
-        for (UdhaarEntry e : all) { // newest first => first row per customer carries the current balance
-            if (customers.containsKey(e.customerRef())) continue;
-            String name = e.customerName();
-            String phone = e.customerPhone();
-            for (UdhaarEntry x : all) {
-                if (!x.customerRef().equals(e.customerRef())) continue;
-                if (name == null) name = x.customerName();
-                if (phone == null) phone = x.customerPhone();
-            }
+        for (UdhaarEntry e : latest) {
+            String ref = e.customerRef();
+            String name = names.getOrDefault(ref, e.customerName());
+            String phone = phones.getOrDefault(ref, e.customerPhone());
             String st = e.balanceAfter().signum() == 0 ? "SETTLED" : (e.entryType().equals("CREDIT") ? "PARTIAL" : "OPEN");
             String text = shopName + ": Namaste" + (name == null ? "" : " " + name) + ", your udhaar balance is ₹"
                     + e.balanceAfter().setScale(2, RoundingMode.HALF_UP).toPlainString() + ". - ParchiFlow";
-            customers.put(e.customerRef(), new CustomerBalance(e.customerRef(), name, phone, e.balanceAfter(), st, e.id(), e.createdAt(),
+            customers.put(ref, new CustomerBalance(ref, name, phone, e.balanceAfter(), st, e.id(), e.createdAt(),
                     e.balanceAfter().signum() > 0 ? WhatsAppLink.build(phone, text) : null));
             total = total.add(e.balanceAfter());
         }
         List<CustomerBalance> cs = new ArrayList<>(customers.values());
-        List<UdhaarEntry> entries = all;
+        // Recent history is loaded separately, with its own LIMIT.
+        List<UdhaarEntry> entries;
         if (customerRef != null && !customerRef.isBlank()) {
             cs.removeIf(c -> !c.customerRef().equals(customerRef));
-            entries = entries.stream().filter(e -> e.customerRef().equals(customerRef)).toList();
+            entries = jdbc.query("SELECT * FROM udhaar_records WHERE shop_id = ? AND customer_ref = ? ORDER BY id DESC LIMIT 200",
+                    MAPPER, shopId, customerRef);
+        } else {
+            entries = jdbc.query("SELECT * FROM udhaar_records WHERE shop_id = ? ORDER BY id DESC LIMIT 200", MAPPER, shopId);
         }
         if (status != null && !status.isBlank()) {
             String st = status.trim().toUpperCase(Locale.ROOT);
             if (!List.of("OPEN", "PARTIAL", "SETTLED").contains(st)) throw new ApiException(HttpStatus.BAD_REQUEST, "status: invalid");
             cs.removeIf(c -> !c.status().equals(st));
         }
-        return new UdhaarLedger(cs, entries.size() > 200 ? entries.subList(0, 200) : entries, total.setScale(2, RoundingMode.HALF_UP));
+        return new UdhaarLedger(cs, entries, total.setScale(2, RoundingMode.HALF_UP));
     }
 
     private void lockShop(long shopId) {

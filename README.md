@@ -3,7 +3,7 @@
 Fast digital *parchi* (shopping slip) for kirana shops — Daily Rate Card → Customer/Shopkeeper Parchi (Hinglish shorthand) → Weigh-In (Estimate → Final) → 1-tap `wa.me` share → simple Udhaar.
 
 **Creator:** Dhruva Bhattacharya — https://github.com/dhruvaop
-**Deadline:** 28 December 2026 (lean MVP scope-lock). **Current stage:** 1 (Auth & Shop Setup on top of the Stage 0 security baseline).
+**Deadline:** 28 December 2026 (lean MVP scope-lock). **Current stage:** 4 — final Stage 4 MVP: auth & shop setup, rate card, public customer parchi, 12-language deterministic shorthand parser, parchi queue + weigh-in reconciliation, UTF-8 `wa.me` share and simple udhaar.
 
 ```
 parchiflow-local/
@@ -30,9 +30,9 @@ cd backend
 set -a; source ../.env; set +a        # Spring does not read .env by itself
 mvn spring-boot:run
 # or: mvn package && java -jar target/parchiflow-backend-0.0.1-SNAPSHOT.jar
-curl -i http://localhost:8080/api/public/health   # {"status":"UP","app":"ParchiFlow","stage":0}
+curl -i http://localhost:8080/api/public/health   # {"status":"UP","app":"ParchiFlow","stage":4}
 ```
-Tests (Flyway V1 + security headers + CORS + JWT + error shape + fail-fast config):
+Tests (all stages: Flyway V1–V5, security headers, CORS, JWT, rate limits, 16 KB cap, rate card, public parchi, 98-case multilingual parser corpus, reconcile, udhaar, wa.me):
 ```bash
 cd backend && mvn test
 ```
