@@ -1,0 +1,19 @@
+# secrets
+.env
+.env.local
+.env.*.local
+# build output
+target/
+node_modules/
+dist/
+*.log
+# local H2 database files
+*.mv.db
+*.trace.db
+backend/data/
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+*.iml
+*.tsbuildinfo
