@@ -34,19 +34,54 @@ public class RateLimitFilter extends OncePerRequestFilter {
         this.publicShopLimit = props.rateLimit() != null ? props.rateLimit().publicShop() : 60;
     }
 
+    /**
+     * Decoded, normalised path. getRequestURI() keeps percent-encoding (e.g. /api/auth/log%69n), which the dispatcher
+     * later decodes to the real handler, so matching on it would let encoded paths skip the limiter. Servlet path +
+     * path info are decoded by the container and are what Spring MVC routes on.
+     */
+    static String normalizedPath(HttpServletRequest req) {
+        String sp = req.getServletPath();
+        String pi = req.getPathInfo();
+        String p = (sp == null ? "" : sp) + (pi == null ? "" : pi);
+        if (p.isEmpty()) {
+            p = "/";
+        }
+        // Drop matrix parameters (";...") per segment and collapse duplicate slashes.
+        StringBuilder sb = new StringBuilder(p.length());
+        boolean skip = false;
+        for (int i = 0; i < p.length(); i++) {
+            char c = p.charAt(i);
+            if (c == '/') {
+                skip = false;
+                if (sb.length() > 0 && sb.charAt(sb.length() - 1) == '/') {
+                    continue;
+                }
+            } else if (c == ';') {
+                skip = true;
+            }
+            if (!skip) {
+                sb.append(c);
+            }
+        }
+        while (sb.length() > 1 && sb.charAt(sb.length() - 1) == '/') {
+            sb.setLength(sb.length() - 1);
+        }
+        return sb.toString();
+    }
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest req) {
         if (!"POST".equals(req.getMethod())) {
             return true;
         }
-        String uri = req.getRequestURI();
+        String uri = normalizedPath(req);
         return !AUTH.contains(uri) && !PUBLIC_PARCHI.matcher(uri).matches();
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        String uri = req.getRequestURI();
+        String uri = normalizedPath(req);
         long retryAfter;
         Matcher m = PUBLIC_PARCHI.matcher(uri);
         if (m.matches()) {

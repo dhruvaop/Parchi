@@ -16,6 +16,10 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true   # DTO allowlist: reject unexpected fields (e.g. client-supplied shopId/createdBy)
+  mvc:
+    formcontent:
+      filter:
+        enabled: false   # FormContentFilter (order -9900) buffers urlencoded PUT/PATCH/DELETE bodies BEFORE our 16 KB cap
   servlet:
     multipart:
       enabled: false

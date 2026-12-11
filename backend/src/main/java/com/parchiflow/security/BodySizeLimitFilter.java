@@ -17,7 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Hard 16 KB cap on request bodies (POST/PUT/PATCH). Declared Content-Length over the cap is rejected immediately with 413;
+ * Hard 16 KB cap on request bodies (POST/PUT/PATCH/DELETE). Declared Content-Length over the cap is rejected immediately with 413;
  * chunked / lying clients are cut off by a counting stream the moment they pass the cap (before JSON parsing completes).
  */
 public class BodySizeLimitFilter extends OncePerRequestFilter {
@@ -27,7 +27,7 @@ public class BodySizeLimitFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest req) {
         String m = req.getMethod();
-        return !("POST".equals(m) || "PUT".equals(m) || "PATCH".equals(m));
+        return !("POST".equals(m) || "PUT".equals(m) || "PATCH".equals(m) || "DELETE".equals(m));
     }
 
     @Override
@@ -37,7 +37,25 @@ public class BodySizeLimitFilter extends OncePerRequestFilter {
             ErrorResponses.write(req, res, HttpStatus.PAYLOAD_TOO_LARGE, "Request body too large (max 16 KB)");
             return;
         }
-        chain.doFilter(new Limited(req), res);
+        try {
+            chain.doFilter(new Limited(req), res);
+        } catch (IOException | ServletException | RuntimeException e) {
+            // Body reader further down the chain hit the counting cap (e.g. wrapped by the container or security layer).
+            if (causedByTooLarge(e) && !res.isCommitted()) {
+                ErrorResponses.write(req, res, HttpStatus.PAYLOAD_TOO_LARGE, "Request body too large (max 16 KB)");
+                return;
+            }
+            throw e;
+        }
+    }
+
+    private static boolean causedByTooLarge(Throwable t) {
+        for (int i = 0; t != null && i < 20; i++, t = t.getCause()) {
+            if (t instanceof PayloadTooLargeException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static final class Limited extends HttpServletRequestWrapper {
