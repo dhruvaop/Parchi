@@ -44,6 +44,8 @@ app:
     enabled: ${SWAGGER_ENABLED:false}   # only honoured with profile local/dev (see StartupConfigValidator)
   rate-limit:
     auth-per-minute: ${AUTH_RATE_LIMIT_PER_MINUTE:10}
+    public-parchi-per-ip: ${PUBLIC_PARCHI_PER_IP_PER_MINUTE:20}
+    public-parchi-per-shop: ${PUBLIC_PARCHI_PER_SHOP_PER_MINUTE:60}
 
 springdoc:
   api-docs:

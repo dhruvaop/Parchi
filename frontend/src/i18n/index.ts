@@ -1,3 +1,3 @@
-export { I18nProvider, useI18n } from "./I18nProvider";
-export { LANGUAGES, translations } from "./translations";
-export type { LangCode, Messages } from "./translations";
+export { I18nProvider, useI18n, hasSavedLang } from "./I18nProvider";
+export { LANGUAGES, translations, fmt } from "./translations";
+export type { LangCode, MessageKey, Messages } from "./translations";

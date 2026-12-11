@@ -1,5 +1,6 @@
 import { Receipt } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
+import { CustomerParchi } from "@/components/CustomerParchi";
 import { AuthScreen } from "@/components/AuthScreen";
 import { ShopDashboard } from "@/components/ShopDashboard";
 import { CreatorCard } from "@/components/CreatorCard";
@@ -7,7 +8,18 @@ import { HealthCheck } from "@/components/HealthCheck";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useI18n } from "@/i18n";
 
+/** Tiny client-side routing: /p/<shopSlug> is the zero-login customer page; everything else is the shopkeeper app. */
+function customerSlug(): string | null {
+  const m = /^\/p\/([a-z0-9][a-z0-9-]{0,58}[a-z0-9])\/?$/i.exec(window.location.pathname);
+  return m ? m[1].toLowerCase() : null;
+}
+
 export default function App() {
+  const slug = customerSlug();
+  return slug ? <CustomerParchi slug={slug} /> : <ShopkeeperApp />;
+}
+
+function ShopkeeperApp() {
   const { t } = useI18n();
   const { session } = useAuth();
   return (

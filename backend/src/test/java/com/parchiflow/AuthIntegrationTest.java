@@ -214,6 +214,26 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void lockedUntilIsNotExtendedByRetriesDuringALock() throws Exception {
+        String phone = TestData.phone();
+        long uid = TestData.register(mvc, TestData.registerBody(phone)).get("user").get("id").asLong();
+        for (int i = 0; i < 5; i++) {
+            TestData.post(mvc, "/api/auth/login", Map.of("identifier", phone, "password", "wrong-password-" + i)).andExpect(status().isUnauthorized());
+        }
+        var lockedAt = jdbc.queryForObject("SELECT locked_until FROM users WHERE id = ?", java.time.OffsetDateTime.class, uid);
+        assertThat(lockedAt).isNotNull();
+
+        for (int i = 0; i < 8; i++) { // wrong and correct passwords while locked
+            TestData.post(mvc, "/api/auth/login", Map.of("identifier", phone, "password", i % 2 == 0 ? "wrong-again-" + i : TestData.PASSWORD))
+                    .andExpect(status().isUnauthorized());
+        }
+        var after = jdbc.queryForObject("SELECT locked_until FROM users WHERE id = ?", java.time.OffsetDateTime.class, uid);
+        assertThat(after.toInstant()).isEqualTo(lockedAt.toInstant());                      // not extended
+        assertThat(jdbc.queryForObject("SELECT failed_logins FROM users WHERE id = ?", Integer.class, uid)).isZero(); // counter not advanced
+        assertThat(audits("AUTH_LOCKOUT", uid)).isEqualTo(1);                                // no second lockout event
+    }
+
+    @Test
     void auditRowsAreWrittenForRegisterLoginFailedSuccessLockout() throws Exception {
         String phone = TestData.phone();
         long uid = TestData.register(mvc, TestData.registerBody(phone)).get("user").get("id").asLong();

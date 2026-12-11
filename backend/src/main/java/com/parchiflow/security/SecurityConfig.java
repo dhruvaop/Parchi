@@ -55,13 +55,16 @@ public class SecurityConfig {
                 .cacheControl(Customizer.withDefaults()))                         // no-store on API responses
             .authorizeHttpRequests(a -> {
                 a.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
-                // Exact endpoints only (no wildcards). Stage 2 adds its public routes explicitly.
+                // Exact endpoints only (no /api/public/** wildcard). Path variables match a single segment.
                 a.requestMatchers(HttpMethod.GET, "/api/public/health").permitAll();
                 a.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll();
+                a.requestMatchers(HttpMethod.GET, "/api/public/shops/{slug}").permitAll();
+                a.requestMatchers(HttpMethod.POST, "/api/public/shops/{slug}/parchis").permitAll();
+                a.requestMatchers(HttpMethod.GET, "/api/public/parchis/{id}").permitAll();
                 if (props.swagger() != null && props.swagger().enabled()) {
                     a.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                 }
-                a.requestMatchers("/api/shop/**").hasRole("SHOPKEEPER");
+                a.requestMatchers("/api/shop/**", "/api/rate-card/**").hasRole("SHOPKEEPER");
                 a.requestMatchers("/api/**").authenticated();
                 a.anyRequest().denyAll();
             })
@@ -69,7 +72,8 @@ public class SecurityConfig {
                 .authenticationEntryPoint((req, res, ex) -> writeError(req, res, HttpStatus.UNAUTHORIZED, "Authentication required"))
                 .accessDeniedHandler((req, res, ex) -> writeError(req, res, HttpStatus.FORBIDDEN, "Access denied")))
             .addFilterBefore(new JwtAuthFilter(jwtService, resolver), UsernamePasswordAuthenticationFilter.class)
-            .addFilterBefore(new RateLimitFilter(rateLimiter), JwtAuthFilter.class);
+            .addFilterBefore(new RateLimitFilter(rateLimiter, props), JwtAuthFilter.class)
+            .addFilterBefore(new BodySizeLimitFilter(), RateLimitFilter.class); // 16 KB cap, before any body parsing
         return http.build();
     }
 

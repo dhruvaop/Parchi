@@ -94,3 +94,116 @@ export const getMyShop = (token: string, signal?: AbortSignal) => request<Shop>(
 
 export const updateMyShop = (token: string, input: ShopUpdateInput) =>
   request<Shop>("/api/shop/me", { method: "PUT", token, body: input });
+
+// ------------------------------------------------------------------ Stage 2: rate card (shopkeeper)
+
+export type BaseUnit = "KG" | "G" | "L" | "ML" | "PCS" | "PKT";
+export type RateItem = {
+  id: number;
+  canonicalName: string;
+  aliases: string[];
+  baseUnit: BaseUnit;
+  ratePerBaseUnit: number;
+  isLoose: boolean;
+  inStock: boolean;
+  active: boolean;
+  updatedAt: string;
+};
+export type RateItemInput = {
+  canonicalName: string;
+  aliases: string[];
+  baseUnit: BaseUnit;
+  ratePerBaseUnit: number;
+  isLoose: boolean;
+  inStock: boolean;
+  active?: boolean;
+  reason?: string;
+};
+
+export const listRateCard = (token: string, active: "true" | "false" | "all", signal?: AbortSignal) =>
+  request<RateItem[]>(`/api/rate-card?active=${active}`, { token, signal });
+export const createRateItem = (token: string, input: RateItemInput) =>
+  request<RateItem>("/api/rate-card", { method: "POST", token, body: input });
+export const updateRateItem = (token: string, id: number, input: RateItemInput) =>
+  request<RateItem>(`/api/rate-card/${id}`, { method: "PUT", token, body: input });
+export const deleteRateItem = (token: string, id: number) =>
+  request<null>(`/api/rate-card/${id}`, { method: "DELETE", token });
+
+// ------------------------------------------------------------------ Stage 2: public customer parchi (no login)
+
+export type PublicItem = {
+  id: number;
+  canonicalName: string;
+  aliases: string[];
+  baseUnit: BaseUnit;
+  ratePerBaseUnit: number;
+  isLoose: boolean;
+  inStock: boolean;
+};
+export type PublicShop = {
+  shopSlug: string;
+  shopName: string;
+  whatsappNumber: string | null;
+  address: string | null;
+  roundOffMode: string;
+  defaultLanguage: string;
+  items: PublicItem[];
+};
+export type RequestedType = "WEIGHT" | "VOLUME" | "COUNT" | "AMOUNT_INR";
+export type GuestLineInput = {
+  rateCardItemId: number | null;
+  rawLineText: string;
+  requestedType: RequestedType;
+  requestedQty: string | number;
+  requestedUnit: string;
+};
+export type GuestParchiInput = { customerName: string; customerPhone?: string; lines: GuestLineInput[] };
+export type GuestLine = {
+  id: number;
+  rateCardItemId: number | null;
+  canonicalName: string | null;
+  rawLineText: string | null;
+  requestedType: RequestedType;
+  requestedQty: number;
+  requestedUnit: string;
+  unitRateSnapshot: number | null;
+  estimatedLineTotal: number | null;
+  lineStatus: string;
+};
+export type GuestParchiCreated = {
+  parchiId: number;
+  guestToken: string; // returned once; keep in memory only
+  status: string;
+  estimatedTotal: number;
+  duplicateWarning: boolean;
+  warnings: string[];
+  lines: GuestLine[];
+};
+export type GuestParchiView = {
+  parchiId: number;
+  shopName: string;
+  shopSlug: string;
+  customerName: string;
+  status: string;
+  paymentStatus: string;
+  estimatedTotal: number | null;
+  finalPayable: number | null;
+  lines: GuestLine[];
+  createdAt: string;
+};
+
+const slugPath = (slug: string) => encodeURIComponent(slug);
+export const getPublicShop = (slug: string, signal?: AbortSignal) =>
+  request<PublicShop>(`/api/public/shops/${slugPath(slug)}`, { signal });
+export const submitGuestParchi = (slug: string, body: GuestParchiInput) =>
+  request<GuestParchiCreated>(`/api/public/shops/${slugPath(slug)}/parchis`, { method: "POST", body });
+export const getGuestParchi = async (id: number, guestToken: string): Promise<GuestParchiView> => {
+  // Token goes in a header only (never in the URL).
+  const res = await fetch(`${BASE}/api/public/parchis/${id}`, {
+    headers: { Accept: "application/json", "X-Parchi-Token": guestToken },
+    credentials: "omit",
+    cache: "no-store",
+  });
+  if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
+  return (await res.json()) as GuestParchiView;
+};

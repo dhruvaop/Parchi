@@ -39,4 +39,39 @@ public final class TestData {
         String s = post(mvc, "/api/auth/register", body).andReturn().getResponse().getContentAsString();
         return JSON.readTree(s);
     }
+
+    public static String bearer(JsonNode reg) {
+        return "Bearer " + reg.get("accessToken").asText();
+    }
+
+    /** Creates a rate-card item as the given shopkeeper and returns the 201 body. */
+    public static JsonNode item(MockMvc mvc, JsonNode reg, String name, String unit, String rate) throws Exception {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("canonicalName", name);
+        body.put("aliases", java.util.List.of(name.toLowerCase() + "-alias"));
+        body.put("baseUnit", unit);
+        body.put("ratePerBaseUnit", new java.math.BigDecimal(rate));
+        String s = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/rate-card")
+                        .header("Authorization", bearer(reg)).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body)))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JSON.readTree(s);
+    }
+
+    public static Map<String, Object> line(Long itemId, String type, String qty, String unit, String raw) {
+        Map<String, Object> l = new java.util.LinkedHashMap<>();
+        l.put("rateCardItemId", itemId);
+        l.put("rawLineText", raw);
+        l.put("requestedType", type);
+        l.put("requestedQty", new java.math.BigDecimal(qty));
+        l.put("requestedUnit", unit);
+        return l;
+    }
+
+    public static Map<String, Object> parchi(Map<String, Object>... lines) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("customerName", "Ramesh");
+        m.put("lines", java.util.List.of(lines));
+        return m;
+    }
 }

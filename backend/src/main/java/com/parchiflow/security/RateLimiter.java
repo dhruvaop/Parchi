@@ -12,15 +12,20 @@ public class RateLimiter {
     private static final long WINDOW_MS = 60_000L;
     private static final int MAX_KEYS = 10_000;
 
-    private final int limit;
+    private final int authLimit;
     private final ConcurrentHashMap<String, ArrayDeque<Long>> hits = new ConcurrentHashMap<>();
 
     public RateLimiter(AppProperties props) {
-        this.limit = props.rateLimit() != null && props.rateLimit().authPerMinute() > 0 ? props.rateLimit().authPerMinute() : 10;
+        this.authLimit = props.rateLimit() != null ? props.rateLimit().auth() : 10;
+    }
+
+    /** Auth endpoints bucket. */
+    public long tryAcquire(String key) {
+        return tryAcquire(key, authLimit);
     }
 
     /** @return 0 if the request is allowed, otherwise the number of seconds to wait (Retry-After). */
-    public long tryAcquire(String key) {
+    public long tryAcquire(String key, int limit) {
         long now = System.currentTimeMillis();
         if (hits.size() > MAX_KEYS) {
             purge(now);

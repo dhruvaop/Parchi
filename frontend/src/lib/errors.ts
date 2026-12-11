@@ -7,6 +7,7 @@ export function errorText(e: unknown, t: Messages): string {
   switch (e.status) {
     case 401: return t.errInvalidCreds;
     case 409: return t.errExists;
+    case 404: return t.pubShopNotFound;
     case 429: return t.errTooMany;
     case 400: return `${t.errValidation} (${e.message})`;
     default: return t.errGeneric;

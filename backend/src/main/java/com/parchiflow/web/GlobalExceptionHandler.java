@@ -26,6 +26,25 @@ public class GlobalExceptionHandler {
         return build(ex.status(), ex.getMessage(), req);
     }
 
+    @ExceptionHandler({org.springframework.dao.OptimisticLockingFailureException.class, jakarta.persistence.OptimisticLockException.class})
+    public ResponseEntity<ApiError> optimisticLock(Exception ex, HttpServletRequest req) {
+        return build(HttpStatus.CONFLICT, "Parchi was modified concurrently; reload and retry", req);
+    }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<ApiError> integrity(Exception ex, HttpServletRequest req) {
+        // Covers DuplicateKeyException too (subclass). Never echo constraint or SQL details.
+        return build(HttpStatus.CONFLICT, "Already exists", req);
+    }
+
+    @ExceptionHandler({org.springframework.web.bind.MissingRequestHeaderException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class,
+            jakarta.validation.ConstraintViolationException.class,
+            org.springframework.web.method.annotation.HandlerMethodValidationException.class})
+    public ResponseEntity<ApiError> missingOrInvalidInput(Exception ex, HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, "Missing or invalid request input", req);
+    }
+
     @ExceptionHandler(org.springframework.dao.DuplicateKeyException.class)
     public ResponseEntity<ApiError> duplicate(org.springframework.dao.DuplicateKeyException ex, HttpServletRequest req) {
         // Race lost against a unique constraint (phone/email/slug). Never echo constraint/SQL details.
@@ -44,7 +63,17 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ApiError> badRequest(Exception ex, HttpServletRequest req) {
+        for (Throwable t = ex; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof com.parchiflow.security.PayloadTooLargeException) {
+                return build(HttpStatus.PAYLOAD_TOO_LARGE, "Request body too large (max 16 KB)", req);
+            }
+        }
         return build(HttpStatus.BAD_REQUEST, "Malformed or invalid request", req);
+    }
+
+    @ExceptionHandler(com.parchiflow.security.PayloadTooLargeException.class)
+    public ResponseEntity<ApiError> tooLarge(Exception ex, HttpServletRequest req) {
+        return build(HttpStatus.PAYLOAD_TOO_LARGE, "Request body too large (max 16 KB)", req);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)

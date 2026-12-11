@@ -57,11 +57,25 @@ npm audit --audit-level=high
 Register/login are limited to 10 requests/min/IP each (`AUTH_RATE_LIMIT_PER_MINUTE`) → `429` + `Retry-After`.
 The frontend keeps the JWT **in memory only** (reload = signed out; no refresh token in the MVP).
 
-## Security baseline (Stage 0 + 1)
+## Stage 2 API (rate card + public customer parchi)
+| Method & path | Auth | Notes |
+|---|---|---|
+| `GET/POST /api/rate-card`, `PUT/DELETE /api/rate-card/{id}` | Bearer (`SHOPKEEPER`) | scoped by `shop_id` from the DB principal; foreign ids → `404`; `DELETE` = soft delete (`active=false`); rate changes append to `rate_history`; units `KG,G,L,ML,PCS,PKT`; duplicate name → `409` |
+| `GET /api/public/shops/{slug}` | public | shop metadata + active items; unknown slug → `404` |
+| `POST /api/public/shops/{slug}/parchis` | public | max 50 lines, server-side BigDecimal `HALF_UP` pricing; `201` returns `guestToken` **once**; 20/min/IP + 60/min/shop → `429` + `Retry-After` |
+| `GET /api/public/parchis/{id}` | public + `X-Parchi-Token` | missing/wrong token or unknown id → uniform `404` |
+
+- All JSON bodies are capped at **16 KB** (`413` in the standard error envelope, enforced before controller parsing, also for chunked bodies).
+- Guest token = 256-bit `SecureRandom`, URL-safe; only its SHA-256 hex is stored (`parchi_orders.guest_token_hash`); compared with `MessageDigest.isEqual`; never logged.
+- Rate limits key on the remote address only (`X-Forwarded-For` is ignored); in-memory, single node.
+- Audit events added: `RATE_ITEM_CREATED`, `RATE_ITEM_UPDATED`, `RATE_ITEM_DELETED`, `PARCHI_SUBMITTED` (no PII/tokens).
+- Frontend: Rate Card tab on the dashboard (with copyable `/p/<shopSlug>` link) and the zero-login customer builder at `/p/:shopSlug` (client-side pathname routing; the dev server and any static host must fall back to `index.html`). 12 UI languages (172 keys each, `frontend/src/i18n/messages.json`). The guest token lives in component memory only.
+
+## Security baseline (Stage 0–2)
 - Secrets only via env / gitignored `.env`; fail-fast startup validation.
 - Stateless sessions, no cookies; CSRF disabled **deliberately** (Bearer-only MVP); exact-origin CORS (no `*`, no credentials).
 - Headers: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, strict CSP, `Cache-Control: no-store`.
-- Public routes are exact: `GET /api/public/health`, `POST /api/auth/register`, `POST /api/auth/login`. Every other `/api/**` needs a Bearer JWT (HS256 pinned; `exp` required; `role` allowlist `SHOPKEEPER`; numeric `sub`; user + shop re-read from the DB); everything non-`/api` is denied.
+- Public routes are exact: `GET /api/public/health`, `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/public/shops/{slug}`, `POST /api/public/shops/{slug}/parchis`, `GET /api/public/parchis/{id}`. Every other `/api/**` needs a Bearer JWT (HS256 pinned; `exp` required; `role` allowlist `SHOPKEEPER`; numeric `sub`; user + shop re-read from the DB); everything non-`/api` is denied.
 - `audit_logs` (append-only; insert-only service) records `AUTH_REGISTER`, `AUTH_LOGIN_SUCCESS`, `AUTH_LOGIN_FAILED`, `AUTH_LOCKOUT`, `SHOP_UPDATED`.
 - `spring.flyway.clean-disabled=true`; `ALLOWED_ORIGIN` is trimmed and must be a bare `http(s)://host[:port]`.
 - Errors are `{timestamp,status,error,message,path}` — no stack traces. Unknown JSON fields are rejected.

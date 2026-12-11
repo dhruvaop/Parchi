@@ -17,6 +17,10 @@ public class AuditService {
     public static final String AUTH_LOGIN_FAILED = "AUTH_LOGIN_FAILED";
     public static final String AUTH_LOCKOUT = "AUTH_LOCKOUT";
     public static final String SHOP_UPDATED = "SHOP_UPDATED";
+    public static final String RATE_ITEM_CREATED = "RATE_ITEM_CREATED";
+    public static final String RATE_ITEM_UPDATED = "RATE_ITEM_UPDATED";
+    public static final String RATE_ITEM_DELETED = "RATE_ITEM_DELETED";
+    public static final String PARCHI_SUBMITTED = "PARCHI_SUBMITTED";
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();

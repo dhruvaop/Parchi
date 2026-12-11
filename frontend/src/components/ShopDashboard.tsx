@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { Check, Link2, Loader2, LogOut, MessageCircle, Store } from "lucide-react";
+import { Check, Copy, Link2, Loader2, LogOut, MessageCircle, Store } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
 import { Field } from "@/components/Field";
+import { RateCardTab } from "@/components/RateCardTab";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,11 +16,23 @@ export function ShopDashboard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [tab, setTab] = useState<"rates" | "shop">("rates");
+  const [copied, setCopied] = useState(false);
   if (!session) return null;
   const { shop, user, token } = session;
 
   const langLabel = LANGUAGES.find((l) => l.code === shop.defaultLanguage)?.label ?? shop.defaultLanguage;
   const publicLink = `${window.location.origin}/p/${shop.shopSlug}`;
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(publicLink);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard unavailable (e.g. insecure context): the link is shown above for manual copy */
+    }
+  }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -71,6 +84,10 @@ export function ShopDashboard() {
             <div className="min-w-0">
               <p className="text-xs text-muted-foreground">{t.publicLink}</p>
               <p className="break-all font-mono">{publicLink}</p>
+              <Button variant="outline" size="sm" className="mt-2" onClick={() => void copyLink()}>
+                {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+                {copied ? t.commonCopied : t.shopCopyLink}
+              </Button>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -85,6 +102,18 @@ export function ShopDashboard() {
         </CardContent>
       </Card>
 
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="tablist">
+        {(["rates", "shop"] as const).map((k) => (
+          <Button key={k} type="button" role="tab" aria-selected={tab === k} size="sm"
+            variant={tab === k ? "default" : "ghost"} onClick={() => setTab(k)}>
+            {k === "rates" ? t.navRateCard : t.navShop}
+          </Button>
+        ))}
+      </div>
+
+      {tab === "rates" && <RateCardTab />}
+
+      {tab === "shop" && (
       <Card>
         <CardHeader>
           <CardTitle>{t.shopProfile}</CardTitle>
@@ -128,6 +157,7 @@ export function ShopDashboard() {
           </form>
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

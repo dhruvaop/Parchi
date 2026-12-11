@@ -15,6 +15,15 @@ function isLang(v: string | null): v is LangCode {
   return !!v && LANGUAGES.some((l) => l.code === v);
 }
 
+/** True if the user (or a previous session) explicitly chose a UI language. */
+export function hasSavedLang(): boolean {
+  try {
+    return isLang(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return false;
+  }
+}
+
 function initialLang(): LangCode {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);

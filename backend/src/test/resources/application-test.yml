@@ -11,3 +11,5 @@ app:
     allowed-origin: http://localhost:5173
   rate-limit:
     auth-per-minute: 100000   # RateLimitTest overrides this to the real default
+    public-parchi-per-ip: 100000
+    public-parchi-per-shop: 100000
