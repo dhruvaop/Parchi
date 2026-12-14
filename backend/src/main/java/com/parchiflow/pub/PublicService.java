@@ -262,20 +262,28 @@ public class PublicService {
         return new GuestParchiView(id, shop[0], shop[1], row.customerName(), row.status(), row.paymentStatus(), row.est(), row.fin(), lines, row.at());
     }
 
-    /** One batched INSERT for all lines (pgjdbc reWriteBatchedInserts turns it into a multi-row INSERT); ids come back in order. */
+    /**
+     * One batched INSERT. Do not read generated keys: with {@code reWriteBatchedInserts} they are not guaranteed
+     * to come back in input order. Identity values for this order are assigned in insert order, so {@code ORDER BY id}
+     * is the line order.
+     */
     private List<Long> insertLines(long orderId, List<Priced> priced) {
+        if (priced.isEmpty()) return List.of();
         final String sql = "INSERT INTO parchi_lines (parchi_order_id, rate_card_item_id, raw_line_text, requested_type, requested_qty, requested_unit, "
                 + "unit_rate_snapshot, rate_unit_snapshot, estimated_line_total, line_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        KeyHolder kh = new GeneratedKeyHolder();
-        jdbc.batchUpdate(con -> con.prepareStatement(sql, new String[] {"id"}), new org.springframework.jdbc.core.BatchPreparedStatementSetter() {
+        jdbc.batchUpdate(sql, new org.springframework.jdbc.core.BatchPreparedStatementSetter() {
             @Override public void setValues(PreparedStatement ps, int i) throws java.sql.SQLException {
                 Priced p = priced.get(i);
                 Object[] a = {orderId, p.itemId, p.raw, p.type, p.qty, p.unit, p.snapshot, p.snapshot == null ? null : p.rateUnit, p.total, p.lineStatus};
                 for (int k = 0; k < a.length; k++) ps.setObject(k + 1, a[k]);
             }
             @Override public int getBatchSize() { return priced.size(); }
-        }, kh);
-        return kh.getKeyList().stream().map(m -> ((Number) m.values().iterator().next()).longValue()).toList();
+        });
+        List<Long> ids = jdbc.queryForList("SELECT id FROM parchi_lines WHERE parchi_order_id = ? ORDER BY id", Long.class, orderId);
+        if (ids.size() != priced.size()) {
+            throw new IllegalStateException("Expected " + priced.size() + " parchi line ids, got " + ids.size());
+        }
+        return ids;
     }
 
     private long insertReturningId(String sql, Object... args) {

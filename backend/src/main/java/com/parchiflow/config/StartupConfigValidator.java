@@ -37,11 +37,7 @@ public class StartupConfigValidator {
         OriginParser.normalize(props.cors() == null ? null : props.cors().allowedOrigin());
 
         if (env.acceptsProfiles(Profiles.of("prod"))) {
-            String url = env.getProperty("spring.datasource.url");
-            if (url == null || !url.trim().startsWith("jdbc:postgresql:")) {
-                throw new IllegalStateException(
-                        "Production requires DB_URL to be a Postgres JDBC URL starting with jdbc:postgresql:.");
-            }
+            requireProdPostgresUrl(env.getProperty("spring.datasource.url"));
         }
 
         boolean swagger = props.swagger() != null && props.swagger().enabled();
@@ -49,5 +45,51 @@ public class StartupConfigValidator {
             throw new IllegalStateException(
                     "SWAGGER_ENABLED=true is only allowed with SPRING_PROFILES_ACTIVE=local (or dev). Keep it false elsewhere.");
         }
+    }
+
+    /** Prod must use the direct Neon host with certificate verification. The pooler is transaction-mode and is refused. */
+    static void requireProdPostgresUrl(String url) {
+        if (url == null || !url.trim().startsWith("jdbc:postgresql:")) {
+            throw new IllegalStateException(
+                    "Production requires DB_URL to be a Postgres JDBC URL starting with jdbc:postgresql:.");
+        }
+        String trimmed = url.trim();
+        if (postgresHost(trimmed).toLowerCase(Locale.ROOT).contains("-pooler")) {
+            throw new IllegalStateException(
+                    "Production DB_URL must use the direct Neon host, not a -pooler endpoint.");
+        }
+        if (!queryParamEquals(trimmed, "sslmode", "verify-full")) {
+            throw new IllegalStateException("Production DB_URL must include sslmode=verify-full.");
+        }
+    }
+
+    private static String postgresHost(String jdbcUrl) {
+        String rest = jdbcUrl.substring("jdbc:postgresql:".length());
+        if (rest.startsWith("//")) rest = rest.substring(2);
+        int cut = rest.length();
+        int slash = rest.indexOf('/');
+        int q = rest.indexOf('?');
+        if (slash >= 0) cut = Math.min(cut, slash);
+        if (q >= 0) cut = Math.min(cut, q);
+        String authority = rest.substring(0, cut);
+        int at = authority.lastIndexOf('@');
+        if (at >= 0) authority = authority.substring(at + 1);
+        if (authority.startsWith("[")) {
+            int end = authority.indexOf(']');
+            return end < 0 ? authority : authority.substring(1, end);
+        }
+        int colon = authority.lastIndexOf(':');
+        if (colon > 0 && authority.indexOf(':') == colon) return authority.substring(0, colon);
+        return authority;
+    }
+
+    private static boolean queryParamEquals(String jdbcUrl, String name, String value) {
+        int q = jdbcUrl.indexOf('?');
+        if (q < 0 || q == jdbcUrl.length() - 1) return false;
+        for (String part : jdbcUrl.substring(q + 1).split("&")) {
+            int eq = part.indexOf('=');
+            if (eq > 0 && part.substring(0, eq).equals(name) && part.substring(eq + 1).equals(value)) return true;
+        }
+        return false;
     }
 }

@@ -30,7 +30,7 @@ The backend **refuses to start** if `JWT_SECRET` is blank, < 32 chars, or a plac
 cd backend
 set -a; source ../.env; set +a        # Spring does not read .env by itself
 mvn spring-boot:run
-# or: mvn package && java -jar target/parchiflow-backend-0.0.1-SNAPSHOT.jar
+# or: mvn package && java -jar target/parchiflow-backend.jar
 curl -i http://localhost:8080/api/public/health   # {"status":"UP","app":"ParchiFlow","stage":4}
 ```
 Tests (all stages: Flyway V1–V6, security headers, CORS, JWT, rate limits, 16 KB cap, rate card, public parchi, 98-case multilingual parser corpus, reconcile, udhaar, wa.me):

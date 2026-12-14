@@ -98,6 +98,7 @@ public class UdhaarService {
         return new UdhaarLedger(cs, entries, total.setScale(2, RoundingMode.HALF_UP));
     }
 
+    /** Row lock via a no-op UPDATE. {@code SELECT … FOR UPDATE} is not portable to H2, which the tests run on. */
     private void lockShop(long shopId) {
         jdbc.update("UPDATE shops SET udhaar_default_limit = udhaar_default_limit WHERE id = ?", shopId);
     }

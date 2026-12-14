@@ -8,12 +8,19 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -260,6 +267,39 @@ class Stage34IntegrationTest {
         long shopId = a.get("shop").get("id").asLong();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE event_type = 'UDHAAR_DEBIT' AND shop_id = ?", Integer.class, shopId)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE event_type = 'UDHAAR_SETTLED' AND shop_id = ?", Integer.class, shopId)).isEqualTo(2);
+    }
+
+    @Test
+    void concurrentDebitsThatTogetherExceedTheLimitLetOnlyOneThrough() throws Exception {
+        JsonNode a = shop();
+        long shopId = a.get("shop").get("id").asLong();
+        String phone = TestData.phone();
+        String token = TestData.bearer(a);
+        byte[] payload = TestData.JSON.writeValueAsBytes(Map.of(
+                "customerName", "Lata", "customerPhone", phone, "amount", new BigDecimal("1500.00")));
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                results.add(pool.submit(() -> {
+                    barrier.await(15, TimeUnit.SECONDS);
+                    return mvc.perform(post("/api/udhaar").header("Authorization", token)
+                                    .contentType(MediaType.APPLICATION_JSON).content(payload))
+                            .andReturn().getResponse().getStatus();
+                }));
+            }
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> f : results) statuses.add(f.get(30, TimeUnit.SECONDS));
+            assertThat(statuses).containsExactlyInAnyOrder(201, 422);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM udhaar_records WHERE shop_id = ? AND entry_type = 'DEBIT'", Integer.class, shopId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT balance_after FROM udhaar_records WHERE shop_id = ? AND entry_type = 'DEBIT'", BigDecimal.class, shopId))
+                .isEqualByComparingTo("1500.00");
     }
 
     @Test
