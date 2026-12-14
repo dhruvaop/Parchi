@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: parchiflow-backend
+  datasource:
+    url: ${DB_URL:jdbc:h2:file:./data/parchiflow;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    clean-disabled: true            # never allow flyway:clean to wipe the schema
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true   # DTO allowlist: reject unexpected fields (e.g. client-supplied shopId/createdBy)
+  mvc:
+    formcontent:
+      filter:
+        enabled: false   # FormContentFilter (order -9900) buffers urlencoded PUT/PATCH/DELETE bodies BEFORE our 16 KB cap
+  servlet:
+    multipart:
+      enabled: false
+
+server:
+  port: 8080
+  max-http-request-header-size: 16KB
+  tomcat:
+    max-swallow-size: 32KB
+    max-http-form-post-size: 16KB
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+    include-exception: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}          # validated at startup (>= 32 chars) in every profile except `test`
+    access-ttl-minutes: 15
+  cors:
+    allowed-origin: ${ALLOWED_ORIGIN:http://localhost:5173}
+  ai:
+    enabled: ${AI_ENABLED:false}
+  swagger:
+    enabled: ${SWAGGER_ENABLED:false}   # only honoured with profile local/dev (see StartupConfigValidator)
+  rate-limit:
+    auth-per-minute: ${AUTH_RATE_LIMIT_PER_MINUTE:10}
+    public-parchi-per-ip: ${PUBLIC_PARCHI_PER_IP_PER_MINUTE:20}
+    public-parchi-per-shop: ${PUBLIC_PARCHI_PER_SHOP_PER_MINUTE:60}
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+
+logging:
+  level:
+    root: INFO
