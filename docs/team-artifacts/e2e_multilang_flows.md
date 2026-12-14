@@ -1,7 +1,7 @@
 # ParchiFlow — Lean E2E Multi-Language Verification Plan & Runnable Scripts
 
 **Scope Lock:** Hard Deadline **28 December 2026** · Lean MVP only (Core Flows 1–3 + Essential Security Smoke Checks)  
-**Stack:** React 18 / Vite (`http://localhost:5173`) + Java 21 / Spring Boot 3.5 (`http://localhost:8080`) + H2/PostgreSQL (`DECIMAL(10,2)`)  
+**Stack:** React 18 / Vite (`http://localhost:5173`) + Java 21 / Spring Boot 3.5 (`http://localhost:8080`) + H2 locally / PostgreSQL 18 in CI and on Neon (`DECIMAL(10,2)` money, `DECIMAL(10,3)` quantities). Production hosting (Vercel, Render, Neon Singapore) is `docs/DEPLOYMENT.md`.  
 **Browser Matrix (Lean MVP):** Playwright Chromium — Desktop (`1280×800`) and Mobile (`390×844`)
 
 ---
@@ -9,14 +9,14 @@
 ## 1. Pre-Flight Environment Setup
 
 ```bash
-# 1. Start Backend (http://localhost:8080)
-cd /workspace/parchiflow-local/backend
+# 1. Start Backend (http://localhost:8080) — H2, from the repo root
+cd backend
 set -a; source ../.env; set +a
 mvn spring-boot:run &
 curl -sf http://localhost:8080/api/public/health   # Expect: {"status":"UP","app":"ParchiFlow",...}
 
-# 2. Start Frontend (http://localhost:5173, proxies /api -> :8080)
-cd /workspace/parchiflow-local/frontend
+# 2. Start Frontend (http://localhost:5173, proxies /api -> :8080), from the repo root
+cd ../frontend
 npm run dev &
 ```
 

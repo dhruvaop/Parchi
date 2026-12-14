@@ -1,7 +1,8 @@
-# secrets
+# secrets — every .env file except the committed examples
 .env
-.env.local
-.env.*.local
+.env*
+!.env.example
+!**/.env.example
 # build output
 target/
 node_modules/

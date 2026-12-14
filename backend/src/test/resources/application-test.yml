@@ -1,8 +1,9 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:parchiflow_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
-    username: sa
-    password: ""
+    # H2 unless DB_URL / DB_USER / DB_PASSWORD are set (CI Postgres 18 job).
+    url: ${DB_URL:jdbc:h2:mem:parchiflow_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
 app:
   jwt:
     # test-only throwaway value, NOT a real secret

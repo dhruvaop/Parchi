@@ -1,5 +1,7 @@
 # ParchiFlow MVP — Stage 2, 3 & 4 REST API Contracts
 
+> **Shipped behavior is the README.** Guest read is `GET /api/public/parchis/{id}` (`X-Parchi-Token`). Hosting is Neon Postgres 18 (Singapore, direct host, `sslmode=verify-full`, role `parchi_app`), Render, and Vercel — `docs/DEPLOYMENT.md`. Money `DECIMAL(10,2)`, quantities `DECIMAL(10,3)`. No seed data. This file is the stage contract draft.
+
 **Status:** Locked for Lean MVP (Deadline: 28 Dec 2026)  
 **Source of Truth:** `backend/src/main/resources/db/migration/V1__init_schema.sql`, `SecurityConfig.java`, `ApiError.java`  
 **Scope Guard:** Core MVP only. No v2 features, no helper roles, no WhatsApp Business API, no cookie sessions.

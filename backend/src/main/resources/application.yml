@@ -25,7 +25,7 @@ spring:
       enabled: false
 
 server:
-  port: 8080
+  port: ${PORT:8080}          # Render injects PORT; local default stays 8080
   max-http-request-header-size: 16KB
   tomcat:
     max-swallow-size: 32KB

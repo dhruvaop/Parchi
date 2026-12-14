@@ -7,14 +7,15 @@ Fast digital *parchi* (shopping slip) for kirana shops — Daily Rate Card → C
 
 ```
 parchiflow-local/
-├── backend/    Spring Boot 3.5 · Java 21 · Maven · Flyway · H2 (PostgreSQL mode) · Spring Security (stateless Bearer JWT)
+├── backend/    Spring Boot 3.5 · Java 21 · Maven · Flyway · JdbcTemplate · H2 locally, PostgreSQL in production
 ├── frontend/   React 18 · Vite · TypeScript · Tailwind v4 · shadcn/ui (Radix) · 12-language i18n shell
+├── docs/DEPLOYMENT.md
 ├── .env.example
 └── README.md
 ```
 
 ## Prerequisites
-Java 21+, Maven 3.9+, Node 20+ / npm 10+. (No Docker or Postgres needed — H2 runs in-process.)
+Java 21+, Maven 3.9+, Node 22 (Vite also accepts Node 20.19+). Local runs and `mvn test` use H2 in PostgreSQL mode. Postgres is not required on a laptop; CI also runs the same backend tests against PostgreSQL 18.
 
 ## 1. Configure env (never commit `.env`)
 ```bash
@@ -32,10 +33,11 @@ mvn spring-boot:run
 # or: mvn package && java -jar target/parchiflow-backend-0.0.1-SNAPSHOT.jar
 curl -i http://localhost:8080/api/public/health   # {"status":"UP","app":"ParchiFlow","stage":4}
 ```
-Tests (all stages: Flyway V1–V5, security headers, CORS, JWT, rate limits, 16 KB cap, rate card, public parchi, 98-case multilingual parser corpus, reconcile, udhaar, wa.me):
+Tests (all stages: Flyway V1–V6, security headers, CORS, JWT, rate limits, 16 KB cap, rate card, public parchi, 98-case multilingual parser corpus, reconcile, udhaar, wa.me):
 ```bash
 cd backend && mvn test
 ```
+`mvn test` uses in-memory H2 unless `DB_URL` is set (see `backend/src/test/resources/application-test.yml`). Do not point that variable at Neon. CI runs the suite on H2 and on PostgreSQL 18.
 Swagger UI is **off** by default; enable locally with `SPRING_PROFILES_ACTIVE=local SWAGGER_ENABLED=true` → `/swagger-ui/index.html` (startup fails if it is enabled without the `local`/`dev` profile).
 
 ## 3. Frontend (http://localhost:5173)
@@ -91,7 +93,11 @@ The frontend keeps the JWT **in memory only** (reload = signed out; no refresh t
 - Headers: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, strict CSP, `Cache-Control: no-store`.
 - Public routes are exact: `GET /api/public/health`, `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/public/shops/{slug}`, `POST /api/public/shops/{slug}/parchis`, `POST /api/public/shops/{slug}/parchis/parse`, `GET /api/public/parchis/{id}`. Every other `/api/**` needs a Bearer JWT (HS256 pinned; `exp` required; `role` allowlist `SHOPKEEPER`; numeric `sub`; user + shop re-read from the DB); everything non-`/api` is denied.
 - `audit_logs` (append-only; insert-only service) records `AUTH_REGISTER`, `AUTH_LOGIN_SUCCESS`, `AUTH_LOGIN_FAILED`, `AUTH_LOCKOUT`, `SHOP_UPDATED`.
-- `spring.flyway.clean-disabled=true`; `ALLOWED_ORIGIN` is trimmed and must be a bare `http(s)://host[:port]`.
+- `spring.flyway.clean-disabled=true`; `ALLOWED_ORIGIN` is trimmed and must be a bare `http(s)://host[:port]` (one origin; `*.vercel.app` is rejected).
 - Errors are `{timestamp,status,error,message,path}` — no stack traces. Unknown JSON fields are rejected.
-- Flyway owns the schema (`ddl-auto: validate`). `shop_slug` is the public key; guest tokens are stored hash-only.
+- Flyway owns the schema (`ddl-auto: validate`), migrations `V1`–`V6`. `shop_slug` is the public key; guest tokens are stored hash-only.
 - `AI_ENABLED=false` by default.
+- Production (`SPRING_PROFILES_ACTIVE=prod`) requires a `jdbc:postgresql:` `DB_URL`, disables Flyway unless `SPRING_FLYWAY_ENABLED=true`, and leaves Swagger off. There is no seed migration or startup loader: after migrate, create the first shopkeeper with `POST /api/auth/register`.
+
+## Production
+Neon Postgres **18** in Singapore (`aws-ap-southeast-1`, project `rough-tooth-51155832`, direct host, `sslmode=verify-full`, runtime role `parchi_app`), the API on Render, the SPA on Vercel. H2 stays the local and default test database. Env vars, the laptop migration, the `parchi_app` grants, and Vercel settings: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

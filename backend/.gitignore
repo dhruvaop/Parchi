@@ -1,3 +1,6 @@
 target/
 data/
 *.mv.db
+.env
+.env*
+!.env.example

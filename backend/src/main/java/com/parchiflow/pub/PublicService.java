@@ -169,13 +169,11 @@ public class PublicService {
                         + "origin, status, payment_status, estimated_subtotal, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'UNPAID', ?, 0)",
                 shop.id(), name, phone, rawText, contentHash, tokenHash, guest ? "PUBLIC" : "SHOP", status, subtotal);
 
+        List<Long> lineIds = insertLines(orderId, priced);
         List<GuestLine> out = new ArrayList<>();
-        for (Priced p : priced) {
-            long lineId = insertReturningId(
-                    "INSERT INTO parchi_lines (parchi_order_id, rate_card_item_id, raw_line_text, requested_type, requested_qty, requested_unit, "
-                            + "unit_rate_snapshot, rate_unit_snapshot, estimated_line_total, line_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    orderId, p.itemId, p.raw, p.type, p.qty, p.unit, p.snapshot, p.snapshot == null ? null : p.rateUnit, p.total, p.lineStatus);
-            out.add(new GuestLine(lineId, p.itemId, p.canonicalName, p.raw, p.type, p.qty, p.unit, p.snapshot, p.total, p.lineStatus));
+        for (int i = 0; i < priced.size(); i++) {
+            Priced p = priced.get(i);
+            out.add(new GuestLine(lineIds.get(i), p.itemId, p.canonicalName, p.raw, p.type, p.qty, p.unit, p.snapshot, p.total, p.lineStatus));
         }
         OffsetDateTime createdAt = jdbc.queryForObject("SELECT created_at FROM parchi_orders WHERE id = ?", OffsetDateTime.class, orderId);
 
@@ -262,6 +260,22 @@ public class PublicService {
                         rs.getString("requested_unit"), rs.getBigDecimal("unit_rate_snapshot"), rs.getBigDecimal("estimated_line_total"),
                         rs.getString("line_status")), id);
         return new GuestParchiView(id, shop[0], shop[1], row.customerName(), row.status(), row.paymentStatus(), row.est(), row.fin(), lines, row.at());
+    }
+
+    /** One batched INSERT for all lines (pgjdbc reWriteBatchedInserts turns it into a multi-row INSERT); ids come back in order. */
+    private List<Long> insertLines(long orderId, List<Priced> priced) {
+        final String sql = "INSERT INTO parchi_lines (parchi_order_id, rate_card_item_id, raw_line_text, requested_type, requested_qty, requested_unit, "
+                + "unit_rate_snapshot, rate_unit_snapshot, estimated_line_total, line_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        KeyHolder kh = new GeneratedKeyHolder();
+        jdbc.batchUpdate(con -> con.prepareStatement(sql, new String[] {"id"}), new org.springframework.jdbc.core.BatchPreparedStatementSetter() {
+            @Override public void setValues(PreparedStatement ps, int i) throws java.sql.SQLException {
+                Priced p = priced.get(i);
+                Object[] a = {orderId, p.itemId, p.raw, p.type, p.qty, p.unit, p.snapshot, p.snapshot == null ? null : p.rateUnit, p.total, p.lineStatus};
+                for (int k = 0; k < a.length; k++) ps.setObject(k + 1, a[k]);
+            }
+            @Override public int getBatchSize() { return priced.size(); }
+        }, kh);
+        return kh.getKeyList().stream().map(m -> ((Number) m.values().iterator().next()).longValue()).toList();
     }
 
     private long insertReturningId(String sql, Object... args) {

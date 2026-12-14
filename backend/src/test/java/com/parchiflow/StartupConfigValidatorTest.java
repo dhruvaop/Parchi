@@ -82,4 +82,22 @@ class StartupConfigValidatorTest {
     void goodConfigStarts() {
         runner(GOOD, "http://localhost:5173").run(ctx -> assertThat(ctx).hasNotFailed());
     }
+
+    @Test
+    void prodRequiresPostgresUrl() {
+        runner(GOOD, "https://parchiflow.vercel.app").withPropertyValues("spring.profiles.active=prod")
+                .run(ctx -> {
+                    assertThat(ctx).hasFailed();
+                    assertThat(ctx.getStartupFailure()).rootCause().hasMessageContaining("DB_URL");
+                });
+        runner(GOOD, "https://parchiflow.vercel.app").withPropertyValues("spring.profiles.active=prod",
+                        "spring.datasource.url=jdbc:h2:mem:prod")
+                .run(ctx -> {
+                    assertThat(ctx).hasFailed();
+                    assertThat(ctx.getStartupFailure()).rootCause().hasMessageContaining("jdbc:postgresql:");
+                });
+        runner(GOOD, "https://parchiflow.vercel.app").withPropertyValues("spring.profiles.active=prod",
+                        "spring.datasource.url=jdbc:postgresql://localhost:5432/parchiflow")
+                .run(ctx -> assertThat(ctx).hasNotFailed());
+    }
 }
