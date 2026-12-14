@@ -1,0 +1,31 @@
+package com.parchiflow.auth;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+public final class AuthDtos {
+    private AuthDtos() {}
+
+    /** No control characters (newlines etc.) in free-text names. */
+    public static final String NO_CTRL = "^[^\\p{Cntrl}]*$";
+
+    public record RegisterRequest(
+            @Size(max = 20) String phone,
+            @Size(max = 160) String email,
+            @NotBlank @Size(min = 8, max = 72) String password,
+            @NotBlank @Size(max = 120) @Pattern(regexp = NO_CTRL, message = "must not contain control characters") String ownerName,
+            @NotBlank @Size(max = 120) @Pattern(regexp = NO_CTRL, message = "must not contain control characters") String shopName,
+            @Size(max = 60) String shopSlug,
+            @Size(max = 20) String whatsappPhone) {}
+
+    public record LoginRequest(
+            @NotBlank @Size(max = 160) String identifier,
+            @NotBlank @Size(max = 72) String password) {}
+
+    public record UserDto(long id, String ownerName, String phone, String email, String role) {}
+
+    public record ShopDto(long id, String shopName, String shopSlug, String whatsappPhone, String address, String defaultLanguage) {}
+
+    public record AuthResponse(String accessToken, long expiresInSeconds, UserDto user, ShopDto shop) {}
+}
