@@ -37,7 +37,7 @@ Tests (all stages: Flyway V1–V6, security headers, CORS, JWT, rate limits, 16 
 ```bash
 cd backend && mvn test
 ```
-`mvn test` uses in-memory H2 unless `DB_URL` is set (see `backend/src/test/resources/application-test.yml`). Do not point that variable at Neon. CI runs the suite on H2 and on PostgreSQL 18.
+`mvn test` uses in-memory H2. The test profile reads `TEST_DB_URL` / `TEST_DB_USER` / `TEST_DB_PASSWORD` only, so exported production `DB_URL` credentials are ignored. CI sets those `TEST_DB_*` variables for PostgreSQL 18.
 Swagger UI is **off** by default; enable locally with `SPRING_PROFILES_ACTIVE=local SWAGGER_ENABLED=true` → `/swagger-ui/index.html` (startup fails if it is enabled without the `local`/`dev` profile).
 
 ## 3. Frontend (http://localhost:5173)

@@ -281,7 +281,7 @@ public class PublicService {
         });
         List<Long> ids = jdbc.queryForList("SELECT id FROM parchi_lines WHERE parchi_order_id = ? ORDER BY id", Long.class, orderId);
         if (ids.size() != priced.size()) {
-            throw new IllegalStateException("Expected " + priced.size() + " parchi line ids, got " + ids.size());
+            throw new IllegalStateException("parchi line id count " + ids.size() + " != line count " + priced.size());
         }
         return ids;
     }

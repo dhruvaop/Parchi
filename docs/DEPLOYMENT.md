@@ -99,41 +99,44 @@ There is no seed. No Flyway data migration, no `CommandLineRunner`, and no SQL s
 
 ### 3.2 Runtime role `parchi_app`
 
-Run as the owner, on the direct host, after §3.1. `NOINHERIT` so a later `GRANT parchi_app TO` some other role cannot widen it. `CREATE` on `public` is revoked. The role gets DML on the application tables, then `UPDATE` / `DELETE` / `TRUNCATE` are revoked on the append-only tables. It has no privileges on `flyway_schema_history`.
+Run as the owner, on the direct host with `sslmode=verify-full`, after §3.1. There are no default privileges on tables: the grants below cover the tables that exist after V1–V6, and every later migration must grant again. `audit_logs`, `rate_history`, and `udhaar_records` get `SELECT` and `INSERT` only. The role has no access to `flyway_schema_history`.
 
-Application code only `INSERT`s into `audit_logs`, `rate_history`, and `udhaar_records` (`AuditService`, `RateCardService`, `UdhaarService`). It does not `UPDATE` or `DELETE` those tables.
+Application code only `INSERT`s into those three tables (`AuditService`, `RateCardService`, `UdhaarService`).
+
+Do not put a real password in the script or in git. Neon accepts a plaintext password only over TLS. `psql`'s `\password` sends a SCRAM hash, which Neon rejects, so set the password with `ALTER ROLE ... PASSWORD` on that TLS connection and keep `<parchi-app-password>` as a local placeholder.
 
 ```sql
-CREATE ROLE parchi_app LOGIN PASSWORD '<parchi-app-password>'
-  NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+CREATE ROLE parchi_app LOGIN
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 ALTER ROLE parchi_app CONNECTION LIMIT 5;
+ALTER ROLE parchi_app PASSWORD '<parchi-app-password>';
 ALTER ROLE parchi_app SET statement_timeout = '15s';
 ALTER ROLE parchi_app SET lock_timeout = '5s';
 ALTER ROLE parchi_app SET idle_in_transaction_session_timeout = '30s';
 ALTER ROLE parchi_app SET search_path = public;
-ALTER ROLE parchi_app SET timezone = 'UTC';
+ALTER ROLE parchi_app SET TimeZone = 'UTC';
 GRANT CONNECT ON DATABASE <dbname> TO parchi_app;
 GRANT USAGE ON SCHEMA public TO parchi_app;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM parchi_app;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON
-  users, shops, rate_card_items, rate_history,
-  parchi_orders, parchi_lines, udhaar_records, audit_logs
+  users, shops, rate_card_items, parchi_orders, parchi_lines
   TO parchi_app;
+GRANT SELECT, INSERT ON audit_logs, rate_history, udhaar_records TO parchi_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO parchi_app;
 
-REVOKE UPDATE, DELETE, TRUNCATE ON audit_logs, rate_history, udhaar_records FROM parchi_app;
 REVOKE ALL ON flyway_schema_history FROM PUBLIC;
 REVOKE ALL ON flyway_schema_history FROM parchi_app;
 
+-- Sequences only. No default privileges on tables.
 ALTER DEFAULT PRIVILEGES FOR ROLE <owner-role> IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO parchi_app;
 ```
 
 Check, connected as `parchi_app`: `CREATE TABLE x(i int)`, `UPDATE audit_logs SET event_type = event_type`, and `SELECT * FROM flyway_schema_history` each fail with `permission denied`. `INSERT` into `audit_logs` still succeeds.
 
-Any new table needs an explicit GRANT to parchi_app (no default table privileges); any new append-only table also needs REVOKE UPDATE, DELETE, TRUNCATE.
+There are no default table privileges. After every later migration, grant on the new tables again. Append-only tables get `SELECT` and `INSERT` only.
 
 Rotate `parchi_app`'s password after setup and if it might have leaked, then update `DB_PASSWORD` on Render.
 
