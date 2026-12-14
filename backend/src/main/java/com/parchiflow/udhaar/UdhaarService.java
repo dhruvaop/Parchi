@@ -99,7 +99,7 @@ public class UdhaarService {
     }
 
     private void lockShop(long shopId) {
-        jdbc.queryForObject("SELECT id FROM shops WHERE id = ? FOR UPDATE", Long.class, shopId);
+        jdbc.update("UPDATE shops SET udhaar_default_limit = udhaar_default_limit WHERE id = ?", shopId);
     }
 
     private BigDecimal balance(long shopId, String ref) {

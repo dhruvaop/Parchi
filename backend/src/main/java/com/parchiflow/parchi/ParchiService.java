@@ -135,11 +135,21 @@ public class ParchiService {
             }
         }
         List<String> warnings = new ArrayList<>();
+        List<Object[]> lineUpdates = new ArrayList<>();
+        List<Long> outOfStockIds = new ArrayList<>();
         for (ParchiLineDto l : current.values()) {
             ReconcileLine u = updates.get(l.id());
             boolean pendingLine = Set.of("PENDING", "MATCHED", "MISSING_RATE").contains(l.lineStatus());
             if (u == null && !(finalize && pendingLine)) continue;
-            applyLine(me.shopId(), l, u, warnings, o.variancePct());
+            applyLine(me.shopId(), l, u, warnings, o.variancePct(), lineUpdates, outOfStockIds);
+        }
+        if (!outOfStockIds.isEmpty()) {
+            jdbc.batchUpdate("UPDATE parchi_lines SET line_status = 'OUT_OF_STOCK', actual_qty = NULL, actual_unit = NULL, actual_line_total = 0.00 WHERE id = ?",
+                    outOfStockIds.stream().map(x -> new Object[] {x}).toList());
+        }
+        if (!lineUpdates.isEmpty()) {
+            jdbc.batchUpdate("UPDATE parchi_lines SET line_status = ?, actual_qty = ?, actual_unit = ?, actual_line_total = ?, unit_rate_snapshot = ?, "
+                    + "rate_unit_snapshot = ?, substituted_item_id = ?, substitution_note = ? WHERE id = ?", lineUpdates);
         }
 
         // Totals (DECIMAL(10,2), HALF_UP, one rounding per line already applied).
@@ -166,7 +176,8 @@ public class ParchiService {
         return detail(order(me.shopId(), id), warnings);
     }
 
-    private void applyLine(long shopId, ParchiLineDto l, ReconcileLine u, List<String> warnings, BigDecimal variancePct) {
+    private void applyLine(long shopId, ParchiLineDto l, ReconcileLine u, List<String> warnings, BigDecimal variancePct,
+                           List<Object[]> lineUpdates, List<Long> outOfStockIds) {
         String status = u == null ? "FULFILLED" : u.lineStatus().trim().toUpperCase(Locale.ROOT);
         if (!LINE_STATUSES.contains(status)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "lines.lineStatus: must be FULFILLED, PARTIAL, OUT_OF_STOCK or SUBSTITUTED");
@@ -174,7 +185,7 @@ public class ParchiService {
         if (status.equals("WEIGHED")) status = "FULFILLED";
         String label = l.canonicalName() != null ? l.canonicalName() : (l.rawLineText() != null ? l.rawLineText() : "#" + l.id());
         if (status.equals("OUT_OF_STOCK")) {
-            jdbc.update("UPDATE parchi_lines SET line_status = 'OUT_OF_STOCK', actual_qty = NULL, actual_unit = NULL, actual_line_total = 0.00 WHERE id = ?", l.id());
+            outOfStockIds.add(l.id());
             return;
         }
         BigDecimal snapshot = l.unitRateSnapshot();
@@ -228,9 +239,7 @@ public class ParchiService {
                 if (pct.compareTo(variancePct) > 0) warnings.add(label + ": weighed " + pct.toPlainString() + "% off the request");
             }
         }
-        jdbc.update("UPDATE parchi_lines SET line_status = ?, actual_qty = ?, actual_unit = ?, actual_line_total = ?, unit_rate_snapshot = ?, "
-                        + "rate_unit_snapshot = ?, substituted_item_id = ?, substitution_note = ? WHERE id = ?",
-                status, actualQty == null ? null : Pricing.qty(actualQty), actualUnit, total, snapshot, rateUnit, substituted, note, l.id());
+        lineUpdates.add(new Object[] {status, actualQty == null ? null : Pricing.qty(actualQty), actualUnit, total, snapshot, rateUnit, substituted, note, l.id()});
     }
 
     private static BigDecimal price(BigDecimal qty, String unit, String rateUnit, BigDecimal rate) {

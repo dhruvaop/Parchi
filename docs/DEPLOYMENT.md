@@ -1,0 +1,228 @@
+# ParchiFlow — Deployment
+
+**ParchiFlow — Kirana Parchi & Loose-Grocery Estimate System**
+Creator: Dhruva Bhattacharya
+
+Zero-cost layout: the React SPA on Vercel (Hobby), the Spring Boot API on a Render free Docker web service in Singapore, and PostgreSQL on Neon Free. Neon project `rough-tooth-51155832`, region `aws-ap-southeast-1` (Singapore), **Postgres 18**. Money is `DECIMAL(10,2)`; quantities are `DECIMAL(10,3)`. The UI stays 12-language. The creator card stays in the SPA.
+
+Local runs and the default test suite stay on H2 in PostgreSQL mode. Nothing here replaces that.
+
+## 1. Architecture
+
+| Layer | Service | Build | Artifact |
+|---|---|---|---|
+| Frontend | Vercel (Hobby) | Node.js 22, `npm run build` in `frontend/` | `frontend/dist` |
+| Backend | Render web service (Free, Docker, Singapore) | `backend/Dockerfile`, Java 21, Spring Boot 3.5 | `parchiflow-backend-0.0.1-SNAPSHOT.jar` |
+| Database | Neon Postgres 18 (Free, Singapore) | Flyway V1–V6, run from a laptop as the owner role | Schema in `public` |
+
+```
+Browser ──HTTPS──▶ Vercel (SPA) ──HTTPS──▶ Render (Spring Boot, prod) ──JDBC/TLS, parchi_app──▶ Neon (direct host)
+Laptop ── Flyway as the owner role, direct host, sslmode=verify-full ──▶ Neon
+```
+
+The browser never opens a database connection. Do not install the Neon integration on the Vercel project.
+
+**CORS.** `ALLOWED_ORIGIN` is one exact origin (`app.cors.allowed-origin`). It is trimmed and must be `http(s)://host[:port]`. Wildcards, lists, paths, and credentials in the value are rejected at startup. A blank value stops startup. Methods: `GET, POST, PUT, PATCH, DELETE, OPTIONS`. Request headers: `Authorization, Content-Type, X-Parchi-Token, Idempotency-Key`. Preflight cache: 600 seconds. `allowCredentials` is false. Production value is the Vercel production origin only, for example `https://<project>.vercel.app`. Never `*.vercel.app`. Preview deployment URLs are out of scope.
+
+**JWT.** Stateless Bearer HS256. Access tokens last 15 minutes. The SPA keeps the token in memory; a reload signs the user out. No cookies, so CSRF is disabled on purpose. `credentials` stay `omit`.
+
+**Client IP.** `RateLimitFilter` keys buckets on `req.getRemoteAddr()`. Set `SERVER_FORWARD_HEADERS_STRATEGY=native` so Tomcat's `RemoteIpValve` reads `X-Forwarded-For` from Render. Do not use `framework`, and do not clear the internal-proxies list.
+
+## 2. Environment variables
+
+### Render (backend)
+
+| Variable | Required | Example | Purpose |
+|---|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | Yes | `prod` | Loads `application-prod.yml`. Without it the app can fall back to H2. |
+| `DB_URL` | Yes | `jdbc:postgresql://<endpoint>.ap-southeast-1.aws.neon.tech/<dbname>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&reWriteBatchedInserts=true&ApplicationName=parchi_api&connectTimeout=10&tcpKeepAlive=true` | Direct Neon host (no `-pooler`). `sslmode=verify-full` checks the certificate and hostname. `sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` uses the JVM trust store (the image has no `~/.postgresql/root.crt`). Prod refuses to start unless the URL starts with `jdbc:postgresql:`. |
+| `DB_USER` | Yes | `parchi_app` | Least-privilege runtime role. Not the owner role. |
+| `DB_PASSWORD` | Yes | `<parchi-app-password>` | Password for `parchi_app`. Render only. |
+| `JWT_SECRET` | Yes | `openssl rand -base64 48` | At least 32 characters and not a placeholder (`changeme`, `secret`, …). Changing it invalidates tokens. |
+| `ALLOWED_ORIGIN` | Yes | `https://<project>.vercel.app` | Exact production Vercel origin. No wildcard, no trailing slash. |
+| `SPRING_FLYWAY_ENABLED` | Default `false` | `false` | Prod default. Migrations run on a laptop as the owner. |
+| `SWAGGER_ENABLED` | Default `false` | `false` | Startup fails if `true` outside the `local` or `dev` profile. |
+| `SERVER_FORWARD_HEADERS_STRATEGY` | Yes | `native` | Client IP from the proxy. Never `framework`. |
+| `SERVER_TOMCAT_REMOTEIP_REMOTE_IP_HEADER` | Yes | `x-forwarded-for` | Header Tomcat reads for the client address. |
+| `SERVER_TOMCAT_REMOTEIP_PROTOCOL_HEADER` | Yes | `x-forwarded-proto` | Header Tomcat reads for the scheme. |
+| `AI_ENABLED` | No | `false` | Leave off for the MVP. |
+| `PORT` | Set by Render | `10000` | The image binds `${PORT:-8080}`. `application.yml` also reads `PORT`. |
+
+Hikari defaults live in `application-prod.yml` and can be overridden:
+
+| Variable | Default |
+|---|---|
+| `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | `3` |
+| `SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE` | `0` |
+| `SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT` | `60000` |
+| `SPRING_DATASOURCE_HIKARI_MAX_LIFETIME` | `240000` |
+| `SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME` | `0` |
+| `SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT` | `10000` |
+
+`minimum-idle=0`, a 60-second idle timeout, and keepalive disabled let the pool drain so Neon Free can suspend. Do not raise the pool to fill a minimum.
+
+Optional rate-limit overrides: `AUTH_RATE_LIMIT_PER_MINUTE` (10), `PUBLIC_PARCHI_PER_IP_PER_MINUTE` (20), `PUBLIC_PARCHI_PER_SHOP_PER_MINUTE` (60).
+
+### Vercel (frontend)
+
+| Variable | Scope | Example | Purpose |
+|---|---|---|---|
+| `VITE_API_BASE_URL` | **Production only** | `https://<backend>.onrender.com` | Baked in at build time by `frontend/src/lib/api.ts`. No trailing slash, no `/api` suffix. Empty in production sends calls to the Vercel origin and they fail. |
+
+No secrets on Vercel. Do not set `JWT_SECRET`, `DB_URL`, `DB_USER`, or `DB_PASSWORD` there. Do not install the Neon to Vercel integration. Leave preview builds without `VITE_API_BASE_URL`. Keep Deployment Protection on for preview deployments so those URLs are not public; they are not added to `ALLOWED_ORIGIN`.
+
+`.env` files are gitignored. `.env.example`, `backend/.env.example`, and `frontend/.env.example` hold placeholders only.
+
+## 3. Database — Neon
+
+Project `rough-tooth-51155832`, Postgres 18, region `aws-ap-southeast-1`, Free plan. Use the **direct** connection string (Connection pooling off). The pooled host contains `-pooler`. Flyway takes session advisory locks, which transaction-mode pooling does not support, and one API instance does not need a pooler.
+
+`backend/pom.xml` keeps H2 and adds `org.postgresql:postgresql` plus `flyway-database-postgresql`. Spring Boot 3.5.16 manages Flyway 11.7.2, which only declares PostgreSQL through 17. The build sets `flyway.version` to **11.20.3** (last 11.x; declares PostgreSQL 18).
+
+### 3.1 Migrate from a laptop (owner role)
+
+Do this before the first Render deploy and before any deploy that adds a migration. Take a `pg_dump` first (§8). Do **not** set `SPRING_PROFILES_ACTIVE=prod` for this run: the default profile runs Flyway. Use the owner role, not `parchi_app`. Use `ApplicationName=parchi_migrate` on this URL.
+
+```bash
+cd backend && mvn -B -DskipTests package
+DB_URL='jdbc:postgresql://<endpoint>.ap-southeast-1.aws.neon.tech/<dbname>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&ApplicationName=parchi_migrate' \
+DB_USER='<owner-role>' DB_PASSWORD='<owner-password>' \
+JWT_SECRET="$(openssl rand -base64 48)" ALLOWED_ORIGIN='http://localhost:5173' \
+java -jar target/parchiflow-backend-0.0.1-SNAPSHOT.jar
+```
+
+Stop the process after Flyway logs that it migrated to V6 or that the schema is up to date. Versions are recorded in `flyway_schema_history`. `spring.flyway.clean-disabled=true`.
+
+There is no seed. No Flyway data migration, no `CommandLineRunner`, and no SQL seed file. After V1–V6, create the first shopkeeper with `POST /api/auth/register`, then add rate-card rows through the API.
+
+`V6__perf_indexes.sql` is applied from that exact file. Do not edit or renumber it; Flyway checksums it.
+
+### 3.2 Runtime role `parchi_app`
+
+Run as the owner, on the direct host, after §3.1. `NOINHERIT` so a later `GRANT parchi_app TO` some other role cannot widen it. `CREATE` on `public` is revoked. The role gets DML on the application tables, then `UPDATE` / `DELETE` / `TRUNCATE` are revoked on the append-only tables. It has no privileges on `flyway_schema_history`.
+
+Application code only `INSERT`s into `audit_logs`, `rate_history`, and `udhaar_records` (`AuditService`, `RateCardService`, `UdhaarService`). It does not `UPDATE` or `DELETE` those tables.
+
+```sql
+CREATE ROLE parchi_app LOGIN PASSWORD '<parchi-app-password>'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+GRANT CONNECT ON DATABASE <dbname> TO parchi_app;
+GRANT USAGE ON SCHEMA public TO parchi_app;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE CREATE ON SCHEMA public FROM parchi_app;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  users, shops, rate_card_items, rate_history,
+  parchi_orders, parchi_lines, udhaar_records, audit_logs
+  TO parchi_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO parchi_app;
+
+REVOKE UPDATE, DELETE, TRUNCATE ON audit_logs, rate_history, udhaar_records FROM parchi_app;
+REVOKE ALL ON flyway_schema_history FROM PUBLIC;
+REVOKE ALL ON flyway_schema_history FROM parchi_app;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE <owner-role> IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO parchi_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE <owner-role> IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO parchi_app;
+```
+
+Check, connected as `parchi_app`: `CREATE TABLE x(i int)`, `UPDATE audit_logs SET event_type = event_type`, and `SELECT * FROM flyway_schema_history` each fail with `permission denied`. `INSERT` into `audit_logs` still succeeds.
+
+Any new append-only table needs the same `REVOKE UPDATE, DELETE, TRUNCATE` in the migration that creates it (default privileges would otherwise grant DML).
+
+Rotate `parchi_app`'s password after setup and if it might have leaked, then update `DB_PASSWORD` on Render.
+
+## 4. Backend — Render
+
+`backend/Dockerfile` is a multi-stage build: `maven:3.9-eclipse-temurin-21`, then `eclipse-temurin:21-jre`, user uid `10001`, and
+
+`JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75 -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1`.
+
+The process binds `${PORT:-8080}`. `backend/.dockerignore` excludes `target/`, `data/`, `*.mv.db`, `.git`, and `.env*`.
+
+| Setting | Value |
+|---|---|
+| Runtime | Docker |
+| Root directory | `backend` |
+| Dockerfile | `backend/Dockerfile` |
+| Region | Singapore |
+| Instance | Free (512 MB) |
+| Health check | `/api/public/health` (no database call) |
+| Auto-deploy | On the linked branch |
+
+Set the §2 variables before the first deploy. `ALLOWED_ORIGIN` can be a temporary exact origin until the Vercel production URL exists; update it and redeploy. Migrate (§3.1) before the first deploy and before any deploy that adds a migration. Render does not migrate.
+
+## 5. Frontend — Vercel
+
+`frontend/vercel.json` rewrites every path except `/assets/*` to `/index.html`, so a missing hashed file returns 404 instead of the SPA shell. `/p/<shopSlug>` is client-side routing and does fall back to `index.html`.
+
+Headers on every path: `Content-Security-Policy-Report-Only` (`default-src 'none'`, `script-src 'self'`, `style-src 'self'`, `img-src` includes `https://github.com` and `https://avatars.githubusercontent.com` for the creator avatar, `connect-src 'self' https://*.onrender.com`, `font-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`. The CSP does not mention `vercel.live`. `/assets/(.*)` is `Cache-Control: public, max-age=31536000, immutable`. Other paths are `Cache-Control: no-cache`. Leave the CSP in Report-Only until the browser console is clean; `style-src` stays `'self'` unless a report shows inline styles.
+
+| Setting | Value |
+|---|---|
+| Framework | Vite |
+| Root directory | `frontend` |
+| Node.js | 22 |
+| Build | `npm run build` |
+| Output | `dist` |
+| Production env | `VITE_API_BASE_URL=https://<backend>.onrender.com` only |
+| Deployment Protection | On for previews |
+
+Do not install the Neon integration. After the first production deployment, set Render `ALLOWED_ORIGIN` to that exact origin (for example `https://<project>.vercel.app`) and redeploy the API. A later change to `VITE_API_BASE_URL` needs a new Production build.
+
+## 6. Checks after deploy
+
+```bash
+API=https://<backend>.onrender.com
+WEB=https://<project>.vercel.app
+curl -i "$API/api/public/health"
+# 200 {"status":"UP","app":"ParchiFlow","stage":4}
+curl -i -X OPTIONS "$API/api/auth/login" \
+  -H "Origin: $WEB" -H "Access-Control-Request-Method: POST" \
+  -H "Access-Control-Request-Headers: content-type,authorization"
+# 200 and Access-Control-Allow-Origin: $WEB
+curl -i -X OPTIONS "$API/api/auth/login" \
+  -H "Origin: https://example.com" -H "Access-Control-Request-Method: POST"
+# no Access-Control-Allow-Origin for that origin
+curl -i -X POST "$API/api/auth/register" -H "Content-Type: application/json" -H "Origin: $WEB" \
+  -d '{"phone":"98XXXXXXXX","password":"<test-password>","ownerName":"Deploy Check","shopName":"Deploy Check Store"}'
+curl -s -o /dev/null -w "%{http_code}\n" "$API/swagger-ui/index.html"
+# not 200
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" "$WEB/p/<shopSlug>"
+# 200 text/html
+curl -sI "$WEB/assets/missing-file.js" | head -n 1
+# 404, not the SPA shell
+```
+
+Eleven failed logins with a different `X-Forwarded-For` each time must end in `429` on the 11th (spoofed headers must not mint new buckets). Use a non-existent identifier: five wrong passwords for a real account lock it for 15 minutes. As the owner role, `audit_logs.ip_address` for those events should be the client address, not a Render proxy address. From another network, a login inside the limit should still succeed.
+
+In the browser: register and login without CORS errors, the creator card loads, `/p/<shopSlug>` survives refresh, and all 12 languages switch. Check the console for CSP reports before enforcing the policy.
+
+## 7. Rollback
+
+**Render.** Deploys → a previous successful deploy → Rollback. On the Free plan that is limited to the two most recent previous deploys, and a dashboard rollback disables auto-deploy. Render does not revert env var edits.
+
+**Vercel.** Project → Deployments → the previous production deployment → Promote to Production. That restores the build, including the `VITE_API_BASE_URL` baked into it. Do not promote a preview deployment that was built without the Production variable.
+
+**Neon.** `pg_dump` before migrations (§8). Instant restore on the Free plan covers at most 6 hours and 1 GB of history. Restoring the database does not roll back a backend that already expects the new schema.
+
+**Flyway is forward-only.** Render never migrates. An older API can fail Hibernate validation (`ddl-auto: validate`) against a newer schema. Do not edit an applied migration; add a new version. Prefer a change the previous API can still start against.
+
+## 8. Limits
+
+| Limit | What it means |
+|---|---|
+| Render free spins down after about 15 minutes idle | First request can take about a minute. Warm `/api/public/health` before a demo. That path does not touch Neon. |
+| Render free is about 750 instance-hours per workspace per month, 512 MB, ephemeral disk | One free service. Do not ping it around the clock. JVM flags in the Dockerfile are sized for 512 MB. Data lives in Neon only. |
+| Neon Free suspends compute after 5 minutes idle and allows 100 CU-hours, 1 GB storage, 5 GB egress per month | The small Hikari pool is what lets compute sleep. Exhausted CU-hours suspend the database until the next period (SQLSTATE 53000). |
+| Neon Free history is at most 6 hours | `pg_dump` (owner role, direct host) before demos and before migrations. |
+| One CORS origin | Preview URLs are not allowed. `ALLOWED_ORIGIN` stays on the production Vercel origin. |
+| Rate-limit counters are in memory | They reset when the Render instance sleeps or restarts. |
+
+```bash
+pg_dump "postgresql://<owner-role>@<endpoint>.ap-southeast-1.aws.neon.tech/<dbname>?sslmode=verify-full" \
+  -Fc -f parchiflow.dump
+```
+
+Provider limits were checked against Render, Neon, and Vercel documentation on 14 December 2026 and can change.

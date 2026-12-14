@@ -36,6 +36,14 @@ public class StartupConfigValidator {
         }
         OriginParser.normalize(props.cors() == null ? null : props.cors().allowedOrigin());
 
+        if (env.acceptsProfiles(Profiles.of("prod"))) {
+            String url = env.getProperty("spring.datasource.url");
+            if (url == null || !url.trim().startsWith("jdbc:postgresql:")) {
+                throw new IllegalStateException(
+                        "Production requires DB_URL to be a Postgres JDBC URL starting with jdbc:postgresql:.");
+            }
+        }
+
         boolean swagger = props.swagger() != null && props.swagger().enabled();
         if (swagger && !env.acceptsProfiles(Profiles.of("local", "dev"))) {
             throw new IllegalStateException(
