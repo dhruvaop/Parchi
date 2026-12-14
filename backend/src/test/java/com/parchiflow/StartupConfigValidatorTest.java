@@ -98,6 +98,32 @@ class StartupConfigValidatorTest {
                 });
         runner(GOOD, "https://parchiflow.vercel.app").withPropertyValues("spring.profiles.active=prod",
                         "spring.datasource.url=jdbc:postgresql://localhost:5432/parchiflow")
+                .run(ctx -> {
+                    assertThat(ctx).hasFailed();
+                    assertThat(ctx.getStartupFailure()).rootCause().hasMessageContaining("sslmode=verify-full");
+                });
+        runner(GOOD, "https://parchiflow.vercel.app").withPropertyValues("spring.profiles.active=prod",
+                        "spring.datasource.url=jdbc:postgresql://localhost:5432/parchiflow?sslmode=verify-full")
+                .run(ctx -> assertThat(ctx).hasNotFailed());
+    }
+
+    @Test
+    void prodRejectsPoolerHostAndWeakSsl() {
+        String origin = "https://parchiflow.vercel.app";
+        runner(GOOD, origin).withPropertyValues("spring.profiles.active=prod",
+                        "spring.datasource.url=jdbc:postgresql://ep-x-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full")
+                .run(ctx -> {
+                    assertThat(ctx).hasFailed();
+                    assertThat(ctx.getStartupFailure()).rootCause().hasMessageContaining("-pooler");
+                });
+        runner(GOOD, origin).withPropertyValues("spring.profiles.active=prod",
+                        "spring.datasource.url=jdbc:postgresql://ep-x.ap-southeast-1.aws.neon.tech/neondb?sslmode=require")
+                .run(ctx -> {
+                    assertThat(ctx).hasFailed();
+                    assertThat(ctx.getStartupFailure()).rootCause().hasMessageContaining("sslmode=verify-full");
+                });
+        runner(GOOD, origin).withPropertyValues("spring.profiles.active=prod",
+                        "spring.datasource.url=jdbc:postgresql://ep-x.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full&ApplicationName=parchi_api")
                 .run(ctx -> assertThat(ctx).hasNotFailed());
     }
 }

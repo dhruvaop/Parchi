@@ -12,7 +12,7 @@ Local runs and the default test suite stay on H2 in PostgreSQL mode. Nothing her
 | Layer | Service | Build | Artifact |
 |---|---|---|---|
 | Frontend | Vercel (Hobby) | Node.js 22, `npm run build` in `frontend/` | `frontend/dist` |
-| Backend | Render web service (Free, Docker, Singapore) | `backend/Dockerfile`, Java 21, Spring Boot 3.5 | `parchiflow-backend-0.0.1-SNAPSHOT.jar` |
+| Backend | Render web service (Free, Docker, Singapore) | `backend/Dockerfile`, Java 21, Spring Boot 3.5 | `parchiflow-backend.jar` |
 | Database | Neon Postgres 18 (Free, Singapore) | Flyway V1–V6, run from a laptop as the owner role | Schema in `public` |
 
 ```
@@ -26,7 +26,7 @@ The browser never opens a database connection. Do not install the Neon integrati
 
 **JWT.** Stateless Bearer HS256. Access tokens last 15 minutes. The SPA keeps the token in memory; a reload signs the user out. No cookies, so CSRF is disabled on purpose. `credentials` stay `omit`.
 
-**Client IP.** `RateLimitFilter` keys buckets on `req.getRemoteAddr()`. Set `SERVER_FORWARD_HEADERS_STRATEGY=native` so Tomcat's `RemoteIpValve` reads `X-Forwarded-For` from Render. Do not use `framework`, and do not clear the internal-proxies list.
+**Client IP.** `RateLimitFilter` keys buckets on `req.getRemoteAddr()`. The prod profile sets Tomcat's `RemoteIpValve` (`server.forward-headers-strategy: native`, `x-forwarded-for`, `x-forwarded-proto`) so the address comes from Render. Do not switch the strategy to `framework`, and do not clear the internal-proxies list. The three `SERVER_*` variables below only override those defaults.
 
 ## 2. Environment variables
 
@@ -35,16 +35,16 @@ The browser never opens a database connection. Do not install the Neon integrati
 | Variable | Required | Example | Purpose |
 |---|---|---|---|
 | `SPRING_PROFILES_ACTIVE` | Yes | `prod` | Loads `application-prod.yml`. Without it the app can fall back to H2. |
-| `DB_URL` | Yes | `jdbc:postgresql://<endpoint>.ap-southeast-1.aws.neon.tech/<dbname>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&reWriteBatchedInserts=true&ApplicationName=parchi_api&connectTimeout=10&tcpKeepAlive=true` | Direct Neon host (no `-pooler`). `sslmode=verify-full` checks the certificate and hostname. `sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` uses the JVM trust store (the image has no `~/.postgresql/root.crt`). Prod refuses to start unless the URL starts with `jdbc:postgresql:`. |
+| `DB_URL` | Yes | `jdbc:postgresql://<endpoint>.ap-southeast-1.aws.neon.tech/<dbname>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&reWriteBatchedInserts=true&ApplicationName=parchi_api&connectTimeout=10&tcpKeepAlive=true` | Direct Neon host (the hostname must not contain `-pooler`). `sslmode=verify-full` checks the certificate and hostname. `sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` uses the JVM trust store (the image has no `~/.postgresql/root.crt`). Prod refuses to start unless the URL starts with `jdbc:postgresql:`, includes `sslmode=verify-full`, and the host is not a pooler. |
 | `DB_USER` | Yes | `parchi_app` | Least-privilege runtime role. Not the owner role. |
 | `DB_PASSWORD` | Yes | `<parchi-app-password>` | Password for `parchi_app`. Render only. |
 | `JWT_SECRET` | Yes | `openssl rand -base64 48` | At least 32 characters and not a placeholder (`changeme`, `secret`, …). Changing it invalidates tokens. |
 | `ALLOWED_ORIGIN` | Yes | `https://<project>.vercel.app` | Exact production Vercel origin. No wildcard, no trailing slash. |
 | `SPRING_FLYWAY_ENABLED` | Default `false` | `false` | Prod default. Migrations run on a laptop as the owner. |
 | `SWAGGER_ENABLED` | Default `false` | `false` | Startup fails if `true` outside the `local` or `dev` profile. |
-| `SERVER_FORWARD_HEADERS_STRATEGY` | Yes | `native` | Client IP from the proxy. Never `framework`. |
-| `SERVER_TOMCAT_REMOTEIP_REMOTE_IP_HEADER` | Yes | `x-forwarded-for` | Header Tomcat reads for the client address. |
-| `SERVER_TOMCAT_REMOTEIP_PROTOCOL_HEADER` | Yes | `x-forwarded-proto` | Header Tomcat reads for the scheme. |
+| `SERVER_FORWARD_HEADERS_STRATEGY` | No | `native` | Optional override. The prod profile already sets `native`. Never `framework`. |
+| `SERVER_TOMCAT_REMOTEIP_REMOTE_IP_HEADER` | No | `x-forwarded-for` | Optional override. The prod profile already sets `x-forwarded-for`. |
+| `SERVER_TOMCAT_REMOTEIP_PROTOCOL_HEADER` | No | `x-forwarded-proto` | Optional override. The prod profile already sets `x-forwarded-proto`. |
 | `AI_ENABLED` | No | `false` | Leave off for the MVP. |
 | `PORT` | Set by Render | `10000` | The image binds `${PORT:-8080}`. `application.yml` also reads `PORT`. |
 
@@ -75,23 +75,23 @@ No secrets on Vercel. Do not set `JWT_SECRET`, `DB_URL`, `DB_USER`, or `DB_PASSW
 
 ## 3. Database — Neon
 
-Project `rough-tooth-51155832`, Postgres 18, region `aws-ap-southeast-1`, Free plan. Use the **direct** connection string (Connection pooling off). The pooled host contains `-pooler`. Flyway takes session advisory locks, which transaction-mode pooling does not support, and one API instance does not need a pooler.
+Project `rough-tooth-51155832`, Postgres 18, region `aws-ap-southeast-1`, Free plan. Use the **direct** connection string (Connection pooling off). The pooled host contains `-pooler`, and the prod profile refuses that host. Flyway takes session advisory locks, which transaction-mode pooling does not support, and one API instance does not need a pooler. If a later change does point `DB_URL` at the pooler, that URL also needs `prepareThreshold=0`: the pooler does not keep server-side prepared statements. Flyway and `pg_dump` stay on the direct host either way.
 
 `backend/pom.xml` keeps H2 and adds `org.postgresql:postgresql` plus `flyway-database-postgresql`. Spring Boot 3.5.16 manages Flyway 11.7.2, which only declares PostgreSQL through 17. The build sets `flyway.version` to **11.20.3** (last 11.x; declares PostgreSQL 18).
 
 ### 3.1 Migrate from a laptop (owner role)
 
-Do this before the first Render deploy and before any deploy that adds a migration. Take a `pg_dump` first (§8). Do **not** set `SPRING_PROFILES_ACTIVE=prod` for this run: the default profile runs Flyway. Use the owner role, not `parchi_app`. Use `ApplicationName=parchi_migrate` on this URL.
+Do this before the first Render deploy and before any deploy that adds a migration. Take a `pg_dump` first (§8). Use the owner role, not `parchi_app`, on the direct host. Do not boot the API for this. `mvn flyway:migrate` applies `src/main/resources/db/migration` and exits. The plugin has `clean` disabled.
 
 ```bash
-cd backend && mvn -B -DskipTests package
-DB_URL='jdbc:postgresql://<endpoint>.ap-southeast-1.aws.neon.tech/<dbname>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&ApplicationName=parchi_migrate' \
-DB_USER='<owner-role>' DB_PASSWORD='<owner-password>' \
-JWT_SECRET="$(openssl rand -base64 48)" ALLOWED_ORIGIN='http://localhost:5173' \
-java -jar target/parchiflow-backend-0.0.1-SNAPSHOT.jar
+cd backend
+mvn -B flyway:migrate \
+  -Dflyway.url='jdbc:postgresql://<endpoint>.ap-southeast-1.aws.neon.tech/<dbname>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&ApplicationName=parchi_migrate' \
+  -Dflyway.user='<owner-role>' \
+  -Dflyway.password='<owner-password>'
 ```
 
-Stop the process after Flyway logs that it migrated to V6 or that the schema is up to date. Versions are recorded in `flyway_schema_history`. `spring.flyway.clean-disabled=true`.
+Expect `Successfully applied` through version 6, or that the schema is up to date. Versions are recorded in `flyway_schema_history`.
 
 There is no seed. No Flyway data migration, no `CommandLineRunner`, and no SQL seed file. After V1–V6, create the first shopkeeper with `POST /api/auth/register`, then add rate-card rows through the API.
 
@@ -99,45 +99,52 @@ There is no seed. No Flyway data migration, no `CommandLineRunner`, and no SQL s
 
 ### 3.2 Runtime role `parchi_app`
 
-Run as the owner, on the direct host, after §3.1. `NOINHERIT` so a later `GRANT parchi_app TO` some other role cannot widen it. `CREATE` on `public` is revoked. The role gets DML on the application tables, then `UPDATE` / `DELETE` / `TRUNCATE` are revoked on the append-only tables. It has no privileges on `flyway_schema_history`.
+Run as the owner, on the direct host with `sslmode=verify-full`, after §3.1. There are no default privileges on tables: the grants below cover the tables that exist after V1–V6, and every later migration must grant again. `audit_logs`, `rate_history`, and `udhaar_records` get `SELECT` and `INSERT` only. The role has no access to `flyway_schema_history`.
 
-Application code only `INSERT`s into `audit_logs`, `rate_history`, and `udhaar_records` (`AuditService`, `RateCardService`, `UdhaarService`). It does not `UPDATE` or `DELETE` those tables.
+Application code only `INSERT`s into those three tables (`AuditService`, `RateCardService`, `UdhaarService`).
+
+Do not put a real password in the script or in git. Neon accepts a plaintext password only over TLS. `psql`'s `\password` sends a SCRAM hash, which Neon rejects, so set the password with `ALTER ROLE ... PASSWORD` on that TLS connection and keep `<parchi-app-password>` as a local placeholder.
 
 ```sql
-CREATE ROLE parchi_app LOGIN PASSWORD '<parchi-app-password>'
-  NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+CREATE ROLE parchi_app LOGIN
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+ALTER ROLE parchi_app CONNECTION LIMIT 5;
+ALTER ROLE parchi_app PASSWORD '<parchi-app-password>';
+ALTER ROLE parchi_app SET statement_timeout = '15s';
+ALTER ROLE parchi_app SET lock_timeout = '5s';
+ALTER ROLE parchi_app SET idle_in_transaction_session_timeout = '30s';
+ALTER ROLE parchi_app SET search_path = public;
+ALTER ROLE parchi_app SET TimeZone = 'UTC';
 GRANT CONNECT ON DATABASE <dbname> TO parchi_app;
 GRANT USAGE ON SCHEMA public TO parchi_app;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM parchi_app;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON
-  users, shops, rate_card_items, rate_history,
-  parchi_orders, parchi_lines, udhaar_records, audit_logs
+  users, shops, rate_card_items, parchi_orders, parchi_lines
   TO parchi_app;
+GRANT SELECT, INSERT ON audit_logs, rate_history, udhaar_records TO parchi_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO parchi_app;
 
-REVOKE UPDATE, DELETE, TRUNCATE ON audit_logs, rate_history, udhaar_records FROM parchi_app;
 REVOKE ALL ON flyway_schema_history FROM PUBLIC;
 REVOKE ALL ON flyway_schema_history FROM parchi_app;
 
-ALTER DEFAULT PRIVILEGES FOR ROLE <owner-role> IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO parchi_app;
+-- Sequences only. No default privileges on tables.
 ALTER DEFAULT PRIVILEGES FOR ROLE <owner-role> IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO parchi_app;
 ```
 
 Check, connected as `parchi_app`: `CREATE TABLE x(i int)`, `UPDATE audit_logs SET event_type = event_type`, and `SELECT * FROM flyway_schema_history` each fail with `permission denied`. `INSERT` into `audit_logs` still succeeds.
 
-Any new append-only table needs the same `REVOKE UPDATE, DELETE, TRUNCATE` in the migration that creates it (default privileges would otherwise grant DML).
+There are no default table privileges. After every later migration, grant on the new tables again. Append-only tables get `SELECT` and `INSERT` only.
 
 Rotate `parchi_app`'s password after setup and if it might have leaked, then update `DB_PASSWORD` on Render.
 
 ## 4. Backend — Render
 
-`backend/Dockerfile` is a multi-stage build: `maven:3.9-eclipse-temurin-21`, then `eclipse-temurin:21-jre`, user uid `10001`, and
+`backend/Dockerfile` is a multi-stage build. Both base images are pinned by digest: `maven:3.9-eclipse-temurin-21`, then `eclipse-temurin:21-jre`, user uid `10001`. The jar is `parchiflow-backend.jar`. JVM flags:
 
-`JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75 -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1`.
+`JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1 -XX:MaxMetaspaceSize=128m -XX:+ExitOnOutOfMemoryError`.
 
 The process binds `${PORT:-8080}`. `backend/.dockerignore` excludes `target/`, `data/`, `*.mv.db`, `.git`, and `.env*`.
 
@@ -157,7 +164,7 @@ Set the §2 variables before the first deploy. `ALLOWED_ORIGIN` can be a tempora
 
 `frontend/vercel.json` rewrites every path except `/assets/*` to `/index.html`, so a missing hashed file returns 404 instead of the SPA shell. `/p/<shopSlug>` is client-side routing and does fall back to `index.html`.
 
-Headers on every path: `Content-Security-Policy-Report-Only` (`default-src 'none'`, `script-src 'self'`, `style-src 'self'`, `img-src` includes `https://github.com` and `https://avatars.githubusercontent.com` for the creator avatar, `connect-src 'self' https://*.onrender.com`, `font-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`. The CSP does not mention `vercel.live`. `/assets/(.*)` is `Cache-Control: public, max-age=31536000, immutable`. Other paths are `Cache-Control: no-cache`. Leave the CSP in Report-Only until the browser console is clean; `style-src` stays `'self'` unless a report shows inline styles.
+Headers on every path: `Content-Security-Policy-Report-Only` (`default-src 'none'`, `script-src 'self'`, `style-src 'self'`, `img-src` includes `https://github.com` and `https://avatars.githubusercontent.com` for the creator avatar, `connect-src 'self' https://*.onrender.com`, `font-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera, microphone, geolocation and payment disabled), and `Cross-Origin-Opener-Policy: same-origin`. The CSP does not mention `vercel.live`. `connect-src` is a wildcard only while the policy is Report-Only. Before it is enforced, `connect-src` must be narrowed to the exact backend origin (for example `https://<backend>.onrender.com`). `/assets/(.*)` is `Cache-Control: public, max-age=31536000, immutable`. Other paths are `Cache-Control: no-cache`. Leave the CSP in Report-Only until the browser console is clean; `style-src` stays `'self'` unless a report shows inline styles.
 
 | Setting | Value |
 |---|---|
@@ -170,6 +177,8 @@ Headers on every path: `Content-Security-Policy-Report-Only` (`default-src 'none
 | Deployment Protection | On for previews |
 
 Do not install the Neon integration. After the first production deployment, set Render `ALLOWED_ORIGIN` to that exact origin (for example `https://<project>.vercel.app`) and redeploy the API. A later change to `VITE_API_BASE_URL` needs a new Production build.
+
+Before the CSP is enforced, edit `frontend/vercel.json` so `connect-src` is the exact backend origin and not `https://*.onrender.com`, redeploy the frontend, and confirm the browser reports no violations. Only then rename `Content-Security-Policy-Report-Only` to `Content-Security-Policy`.
 
 ## 6. Checks after deploy
 

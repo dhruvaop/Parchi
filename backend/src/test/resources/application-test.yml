@@ -1,9 +1,10 @@
 spring:
   datasource:
-    # H2 unless DB_URL / DB_USER / DB_PASSWORD are set (CI Postgres 18 job).
-    url: ${DB_URL:jdbc:h2:mem:parchiflow_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1}
-    username: ${DB_USER:sa}
-    password: ${DB_PASSWORD:}
+    # H2 unless the CI job sets TEST_DB_*. Never read DB_URL: a shell that has
+    # production Neon credentials exported must not send test writes there.
+    url: ${TEST_DB_URL:jdbc:h2:mem:parchiflow_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1}
+    username: ${TEST_DB_USER:sa}
+    password: ${TEST_DB_PASSWORD:}
 app:
   jwt:
     # test-only throwaway value, NOT a real secret

@@ -205,6 +205,42 @@ class PublicParchiIntegrationTest {
     }
 
     @Test
+    void batchedLineIdsStayInInputOrderAcrossStatuses() throws Exception {
+        JsonNode reg = shopkeeper();
+        long priced = TestData.item(mvc, reg, "Priced Rice", "KG", "40.00").get("id").asLong();
+        long oos = TestData.item(mvc, reg, "Gone Oil", "L", "180.00").get("id").asLong();
+        var up = new LinkedHashMap<String, Object>();
+        up.put("canonicalName", "Gone Oil");
+        up.put("baseUnit", "L");
+        up.put("ratePerBaseUnit", new BigDecimal("180.00"));
+        up.put("inStock", false);
+        mvc.perform(put("/api/rate-card/" + oos).header("Authorization", TestData.bearer(reg)).contentType(MediaType.APPLICATION_JSON)
+                .content(TestData.JSON.writeValueAsString(up))).andExpect(status().isOk());
+
+        JsonNode created = submit(reg, parchiOf(
+                TestData.line(priced, "WEIGHT", "1.500", "KG", "rice first"),
+                TestData.line(null, "WEIGHT", "2.000", "KG", "unknown second"),
+                TestData.line(oos, "VOLUME", "0.250", "L", "oil third")));
+        JsonNode lines = created.get("lines");
+        long orderId = created.get("parchiId").asLong();
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, line_status, requested_qty, rate_card_item_id FROM parchi_lines WHERE parchi_order_id = ? ORDER BY id", orderId);
+        assertThat(rows).hasSize(3);
+        String[] statuses = {"MATCHED", "MISSING_RATE", "OUT_OF_STOCK"};
+        String[] qtys = {"1.500", "2.000", "0.250"};
+        Long[] items = {priced, null, oos};
+        for (int i = 0; i < 3; i++) {
+            assertThat(lines.get(i).get("id").asLong()).isEqualTo(((Number) rows.get(i).get("id")).longValue());
+            assertThat(lines.get(i).get("lineStatus").asText()).isEqualTo(statuses[i]);
+            assertThat(rows.get(i).get("line_status")).isEqualTo(statuses[i]);
+            assertThat((BigDecimal) rows.get(i).get("requested_qty")).isEqualByComparingTo(qtys[i]);
+            Object item = rows.get(i).get("rate_card_item_id");
+            if (items[i] == null) assertThat(item).isNull();
+            else assertThat(((Number) item).longValue()).isEqualTo(items[i]);
+        }
+    }
+
+    @Test
     void amountLineWithoutItemKeepsBudgetButIsMissingRate() throws Exception {
         JsonNode reg = shopkeeper();
         JsonNode r = submit(reg, parchiOf(TestData.line(null, "AMOUNT_INR", "50", "INR", "₹50 ka dhaniya")));
