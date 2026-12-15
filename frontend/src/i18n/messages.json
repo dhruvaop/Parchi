@@ -199,9 +199,10 @@
   "parchiDelete": "Delete parchi",
   "parchiDeleteTitle": "Delete this parchi?",
   "parchiDeleteBody": "The parchi for {name} will disappear from your list and from the customer's link. This cannot be undone.",
-  "parchiDeleteUdhaar": "Any udhaar already written for this slip stays on the ledger.",
+  "parchiDeleteUdhaar": "Any udhaar already written for this parchi stays in your udhaar history.",
   "parchiDeleted": "Parchi deleted",
-  "parchiDeleting": "Deleting…"
+  "parchiDeleting": "Deleting…",
+  "parchiAlreadyGone": "This parchi is already gone."
  },
  "hinglish": {
   "tagline": "Kirana dukaan ke liye tez digital parchi",
@@ -402,10 +403,11 @@
   "chunkReload": "Dobara load karein",
   "parchiDelete": "Parchi delete karein",
   "parchiDeleteTitle": "Yeh parchi delete karein?",
-  "parchiDeleteBody": "{name} ki parchi aapki list aur customer ke link se hat jayegi. Wapas nahi la sakte.",
-  "parchiDeleteUdhaar": "Is parchi ka jo udhaar likha hai, wo ledger par waise ka waisa rahega.",
+  "parchiDeleteBody": "{name} ki parchi aapki list aur customer ke link se hat jayegi. Ise wapas nahi la sakte.",
+  "parchiDeleteUdhaar": "Is parchi ka jo udhaar likha hai, wo udhaar ke hisaab mein waise ka waisa rahega.",
   "parchiDeleted": "Parchi delete ho gayi",
-  "parchiDeleting": "Delete ho rahi hai…"
+  "parchiDeleting": "Delete ho rahi hai…",
+  "parchiAlreadyGone": "Yeh parchi pehle se hat chuki hai."
  },
  "hi": {
   "tagline": "किराना दुकानों के लिए तेज़ डिजिटल पर्ची",
@@ -605,11 +607,12 @@
   "chunkError": "यह स्क्रीन लोड नहीं हुई।",
   "chunkReload": "फिर से लोड करें",
   "parchiDelete": "पर्ची हटाएँ",
-  "parchiDeleteTitle": "यह पर्ची हटाएँ?",
+  "parchiDeleteTitle": "क्या यह पर्ची हटानी है?",
   "parchiDeleteBody": "{name} की पर्ची आपकी सूची और ग्राहक की लिंक से हट जाएगी। इसे वापस नहीं ला सकते।",
   "parchiDeleteUdhaar": "इस पर्ची पर लिखा उधार खाते में ज्यों का त्यों रहेगा।",
   "parchiDeleted": "पर्ची हट गई",
-  "parchiDeleting": "हटाया जा रहा है…"
+  "parchiDeleting": "हटाया जा रहा है…",
+  "parchiAlreadyGone": "यह पर्ची पहले ही हट चुकी है।"
  },
  "bn": {
   "tagline": "মুদি দোকানের জন্য দ্রুত ডিজিটাল পর্চি",
@@ -811,9 +814,10 @@
   "parchiDelete": "পর্চি মুছুন",
   "parchiDeleteTitle": "এই পর্চি মুছবেন?",
   "parchiDeleteBody": "{name}-এর পর্চি আপনার তালিকা এবং গ্রাহকের লিংক থেকে চলে যাবে। এটা আর ফেরানো যাবে না।",
-  "parchiDeleteUdhaar": "এই পর্চিতে লেখা উধার খাতায় আগের মতোই থাকবে।",
+  "parchiDeleteUdhaar": "এই পর্চির জন্য আগে লেখা বাকি, বাকির হিসাবে আগের মতোই থাকবে।",
   "parchiDeleted": "পর্চি মুছে গেছে",
-  "parchiDeleting": "মুছে ফেলা হচ্ছে…"
+  "parchiDeleting": "মুছে ফেলা হচ্ছে…",
+  "parchiAlreadyGone": "এই পর্চি আগেই মুছে গেছে।"
  },
  "mr": {
   "tagline": "किराणा दुकानांसाठी जलद डिजिटल पर्ची",
@@ -1017,7 +1021,8 @@
   "parchiDeleteBody": "{name} यांची पर्ची तुमच्या यादीतून आणि ग्राहकाच्या लिंकवरून जाईल. हे परत आणता येणार नाही.",
   "parchiDeleteUdhaar": "या पर्चीवर लिहिलेले उधार खात्यावर तसेच राहील.",
   "parchiDeleted": "पर्ची हटवली",
-  "parchiDeleting": "हटवत आहे…"
+  "parchiDeleting": "हटवत आहे…",
+  "parchiAlreadyGone": "ही पर्ची आधीच हटवली गेली आहे."
  },
  "ta": {
   "tagline": "மளிகைக் கடைகளுக்கான விரைவான டிஜிட்டல் பர்ச்சி",
@@ -1219,9 +1224,10 @@
   "parchiDelete": "பர்ச்சியை நீக்கவும்",
   "parchiDeleteTitle": "இந்த பர்ச்சியை நீக்கவா?",
   "parchiDeleteBody": "{name} அவர்களின் பர்ச்சி உங்கள் பட்டியலிலிருந்தும் வாடிக்கையாளர் இணைப்பிலிருந்தும் மறையும். இதை மீண்டும் கொண்டுவர முடியாது.",
-  "parchiDeleteUdhaar": "இந்த பர்ச்சியில் எழுதப்பட்ட உதார் கணக்கில் அப்படியே இருக்கும்.",
+  "parchiDeleteUdhaar": "இந்த பர்ச்சிக்கு ஏற்கனவே எழுதப்பட்ட கடன், கடன் கணக்கில் அப்படியே இருக்கும்.",
   "parchiDeleted": "பர்ச்சி நீக்கப்பட்டது",
-  "parchiDeleting": "நீக்கப்படுகிறது…"
+  "parchiDeleting": "நீக்கப்படுகிறது…",
+  "parchiAlreadyGone": "இந்த பர்ச்சி ஏற்கனவே நீக்கப்பட்டுவிட்டது."
  },
  "te": {
   "tagline": "కిరాణా దుకాణాల కోసం వేగవంతమైన డిజిటల్ పర్చీ",
@@ -1422,10 +1428,11 @@
   "chunkReload": "మళ్లీ లోడ్ చేయండి",
   "parchiDelete": "పర్చీని తొలగించండి",
   "parchiDeleteTitle": "ఈ పర్చీని తొలగించాలా?",
-  "parchiDeleteBody": "{name} పర్చీ మీ జాబితా నుండి మరియు కస్టమర్ లింక్ నుండి మాయమవుతుంది. దీన్ని తిరిగి తీసుకురాలేరు.",
-  "parchiDeleteUdhaar": "ఈ పర్చీకి రాసిన ఉధార్ లెడ్జర్‌లో అలాగే ఉంటుంది.",
+  "parchiDeleteBody": "{name} యొక్క పర్చీ మీ జాబితా నుండి మరియు కస్టమర్ లింక్ నుండి మాయమవుతుంది. దీన్ని తిరిగి తీసుకురాలేరు.",
+  "parchiDeleteUdhaar": "ఈ పర్చీకి ఇప్పటికే రాసిన అప్పు, అప్పు లెక్కలో అలాగే ఉంటుంది.",
   "parchiDeleted": "పర్చీ తొలగించబడింది",
-  "parchiDeleting": "తొలగిస్తున్నాం…"
+  "parchiDeleting": "తొలగిస్తున్నాం…",
+  "parchiAlreadyGone": "ఈ పర్చీ ఇప్పటికే తొలగించబడింది."
  },
  "gu": {
   "tagline": "કરિયાણાની દુકાનો માટે ઝડપી ડિજિટલ પર્ચી",
@@ -1629,7 +1636,8 @@
   "parchiDeleteBody": "{name} ની પર્ચી તમારી યાદી અને ગ્રાહકની લિંકમાંથી જતી રહેશે. આ પાછી લાવી શકાશે નહીં.",
   "parchiDeleteUdhaar": "આ પર્ચી પર લખેલું ઉધાર ખાતામાં એમ ને એમ રહેશે.",
   "parchiDeleted": "પર્ચી કાઢી નાખી",
-  "parchiDeleting": "કાઢી રહ્યા છીએ…"
+  "parchiDeleting": "કાઢી નાખવામાં આવી રહ્યું છે…",
+  "parchiAlreadyGone": "આ પર્ચી પહેલેથી કાઢી નાખી છે."
  },
  "kn": {
   "tagline": "ಕಿರಾಣಿ ಅಂಗಡಿಗಳಿಗಾಗಿ ವೇಗದ ಡಿಜಿಟಲ್ ಪರ್ಚಿ",
@@ -1831,9 +1839,10 @@
   "parchiDelete": "ಪರ್ಚಿ ಅಳಿಸಿ",
   "parchiDeleteTitle": "ಈ ಪರ್ಚಿಯನ್ನು ಅಳಿಸಬೇಕೇ?",
   "parchiDeleteBody": "{name} ಅವರ ಪರ್ಚಿ ನಿಮ್ಮ ಪಟ್ಟಿಯಿಂದ ಮತ್ತು ಗ್ರಾಹಕರ ಲಿಂಕ್‌ನಿಂದ ಮಾಯವಾಗುತ್ತದೆ. ಇದನ್ನು ಹಿಂದಕ್ಕೆ ತರಲು ಆಗುವುದಿಲ್ಲ.",
-  "parchiDeleteUdhaar": "ಈ ಪರ್ಚಿಯಲ್ಲಿ ಬರೆದ ಉಧಾರ್ ಲೆಡ್ಜರ್‌ನಲ್ಲಿ ಹಾಗೆಯೇ ಉಳಿಯುತ್ತದೆ.",
+  "parchiDeleteUdhaar": "ಈ ಪರ್ಚಿಗೆ ಈಗಾಗಲೇ ಬರೆದ ಉಧಾರ, ಉಧಾರ ಲೆಕ್ಕದಲ್ಲಿ ಹಾಗೆಯೇ ಉಳಿಯುತ್ತದೆ.",
   "parchiDeleted": "ಪರ್ಚಿ ಅಳಿಸಲಾಗಿದೆ",
-  "parchiDeleting": "ಅಳಿಸಲಾಗುತ್ತಿದೆ…"
+  "parchiDeleting": "ಅಳಿಸಲಾಗುತ್ತಿದೆ…",
+  "parchiAlreadyGone": "ಈ ಪರ್ಚಿ ಈಗಾಗಲೇ ಅಳಿಸಲಾಗಿದೆ."
  },
  "ml": {
   "tagline": "പലചരക്ക് കടകൾക്കായുള്ള വേഗത്തിലുള്ള ഡിജിറ്റൽ പർച്ചി",
@@ -2034,10 +2043,11 @@
   "chunkReload": "വീണ്ടും ലോഡ് ചെയ്യുക",
   "parchiDelete": "പർച്ചി ഇല്ലാതാക്കുക",
   "parchiDeleteTitle": "ഈ പർച്ചി ഇല്ലാതാക്കണോ?",
-  "parchiDeleteBody": "{name} എന്നയാളുടെ പർച്ചി നിങ്ങളുടെ പട്ടികയിൽ നിന്നും ഉപഭോക്താവിന്റെ ലിങ്കിൽ നിന്നും മാഞ്ഞുപോകും. ഇത് തിരിച്ചെടുക്കാനാകില്ല.",
-  "parchiDeleteUdhaar": "ഈ പർച്ചിയിൽ എഴുതിയ ഉധാർ കണക്കിൽ അതേപടി നിൽക്കും.",
+  "parchiDeleteBody": "{name}-ന്റെ പർച്ചി നിങ്ങളുടെ പട്ടികയിൽ നിന്നും ഉപഭോക്താവിന്റെ ലിങ്കിൽ നിന്നും മാഞ്ഞുപോകും. ഇത് തിരിച്ചെടുക്കാനാകില്ല.",
+  "parchiDeleteUdhaar": "ഈ പർച്ചിക്ക് നേരത്തേ രേഖപ്പെടുത്തിയ കടം, കടത്തിന്റെ കണക്കിൽ അതേപടി നിൽക്കും.",
   "parchiDeleted": "പർച്ചി ഇല്ലാതാക്കി",
-  "parchiDeleting": "ഇല്ലാതാക്കുന്നു…"
+  "parchiDeleting": "ഇല്ലാതാക്കുന്നു…",
+  "parchiAlreadyGone": "ഈ പർച്ചി നേരത്തേ ഇല്ലാതാക്കിയിരിക്കുന്നു."
  },
  "pa": {
   "tagline": "ਕਰਿਆਨਾ ਦੁਕਾਨਾਂ ਲਈ ਤੇਜ਼ ਡਿਜੀਟਲ ਪਰਚੀ",
@@ -2237,11 +2247,12 @@
   "chunkError": "ਇਹ ਸਕਰੀਨ ਲੋਡ ਨਹੀਂ ਹੋਈ।",
   "chunkReload": "ਦੁਬਾਰਾ ਲੋਡ ਕਰੋ",
   "parchiDelete": "ਪਰਚੀ ਹਟਾਓ",
-  "parchiDeleteTitle": "ਇਹ ਪਰਚੀ ਹਟਾਉਣੀ?",
+  "parchiDeleteTitle": "ਕੀ ਇਹ ਪਰਚੀ ਹਟਾਉਣੀ ਹੈ?",
   "parchiDeleteBody": "{name} ਦੀ ਪਰਚੀ ਤੁਹਾਡੀ ਸੂਚੀ ਅਤੇ ਗਾਹਕ ਦੀ ਲਿੰਕ ਤੋਂ ਗਾਇਬ ਹੋ ਜਾਵੇਗੀ। ਇਸ ਨੂੰ ਵਾਪਸ ਨਹੀਂ ਲਿਆ ਜਾ ਸਕਦਾ।",
   "parchiDeleteUdhaar": "ਇਸ ਪਰਚੀ ਉੱਤੇ ਲਿਖਿਆ ਉਧਾਰ ਖਾਤੇ ਵਿੱਚ ਜਿਵੇਂ ਦਾ ਤਿਵੇਂ ਰਹੇਗਾ।",
-  "parchiDeleted": "ਪਰਚੀ ਹਟਾ ਦਿੱਤੀ",
-  "parchiDeleting": "ਹਟਾਇਆ ਜਾ ਰਿਹਾ ਹੈ…"
+  "parchiDeleted": "ਪਰਚੀ ਹਟਾ ਦਿੱਤੀ ਗਈ",
+  "parchiDeleting": "ਹਟਾਇਆ ਜਾ ਰਿਹਾ ਹੈ…",
+  "parchiAlreadyGone": "ਇਹ ਪਰਚੀ ਪਹਿਲਾਂ ਹੀ ਹਟਾ ਦਿੱਤੀ ਗਈ ਹੈ।"
  },
  "or": {
   "tagline": "କିରାଣା ଦୋକାନ ପାଇଁ ଦ୍ରୁତ ଡିଜିଟାଲ ପର୍ଚ୍ଚି",
@@ -2443,8 +2454,9 @@
   "parchiDelete": "ପର୍ଚ୍ଚି ଲିଭାନ୍ତୁ",
   "parchiDeleteTitle": "ଏହି ପର୍ଚ୍ଚି ଲିଭାଇବେ?",
   "parchiDeleteBody": "{name}ଙ୍କ ପର୍ଚ୍ଚି ଆପଣଙ୍କ ତାଲିକା ଓ ଗ୍ରାହକଙ୍କ ଲିଙ୍କରୁ ଉଠିଯିବ। ଏହାକୁ ଫେରାଇ ଆଣିହେବ ନାହିଁ।",
-  "parchiDeleteUdhaar": "ଏହି ପର୍ଚ୍ଚିରେ ଲେଖା ଉଧାର ଖାତାରେ ସେହିପରି ରହିବ।",
+  "parchiDeleteUdhaar": "ଏହି ପର୍ଚ୍ଚି ପାଇଁ ପୂର୍ବରୁ ଲେଖା ଧାର, ଧାର ହିସାବରେ ସେହିପରି ରହିବ।",
   "parchiDeleted": "ପର୍ଚ୍ଚି ଲିଭିଗଲା",
-  "parchiDeleting": "ଲିଭାଯାଉଛି…"
+  "parchiDeleting": "ଲିଭାଯାଉଛି…",
+  "parchiAlreadyGone": "ଏହି ପର୍ଚ୍ଚି ପୂର୍ବରୁ ଲିଭିସାରିଛି।"
  }
 }

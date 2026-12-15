@@ -73,16 +73,22 @@ export function ParchisTab() {
     setDeleting(true);
     setDialogError(null);
     const target = pending;
-    try {
-      await deleteParchi(token, target.id);
+    const gone = (message: string) => {
       setItems((prev) => prev?.filter((row) => row.id !== target.id) ?? prev);
       if (openId === target.id) setOpenId(null);
       void reload();
       restoreFocus.current = true;
-      setNotice(t.parchiDeleted);
+      setDialogError(null);
+      setNotice(message);
       setPending(null);
+    };
+    try {
+      await deleteParchi(token, target.id);
+      gone(t.parchiDeleted);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) { logout(); return; }
+      // Already deleted on another device: same 404 as a missing id. Do not show the English server text.
+      if (e instanceof ApiError && e.status === 404) { gone(t.parchiAlreadyGone); return; }
       setDialogError(errorText(e, t));
     } finally {
       deletingRef.current = false;
