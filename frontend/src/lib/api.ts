@@ -1,6 +1,5 @@
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 
-export type Health = { status: string; app: string; stage: number };
 export type User = { id: number; ownerName: string; phone: string | null; email: string | null; role: string };
 export type Shop = {
   id: number;
@@ -69,19 +68,6 @@ async function request<T>(path: string, opts: { method?: string; body?: unknown;
     throw new ApiError(res.status, msg);
   }
   return data as T;
-}
-
-export async function fetchHealth(signal?: AbortSignal): Promise<Health> {
-  const data = await request<unknown>("/api/public/health", { signal });
-  if (
-    typeof data === "object" && data !== null &&
-    typeof (data as Health).status === "string" &&
-    typeof (data as Health).app === "string" &&
-    typeof (data as Health).stage === "number"
-  ) {
-    return data as Health;
-  }
-  throw new ApiError(0, "Unexpected health payload");
 }
 
 export const registerShopkeeper = (input: RegisterInput) =>
