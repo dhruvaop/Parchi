@@ -4,7 +4,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Field } from "@/components/Field";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
-import { alertClass } from "@/lib/controls";
+import { alertClass, focusRing } from "@/lib/controls";
 import { errorText } from "@/lib/errors";
 
 type Mode = "login" | "register";
@@ -102,7 +102,7 @@ export function AuthScreen() {
           {mode === "login" ? t.signIn : t.register}
         </Button>
         <p className="text-center text-sm text-muted-foreground">
-          <button type="button" className="font-semibold text-primary underline-offset-4 hover:underline" onClick={() => switchMode(mode === "login" ? "register" : "login")}>
+          <button type="button" className={`inline-flex min-h-11 items-center justify-center px-3 font-semibold text-primary underline-offset-4 hover:underline ${focusRing}`} onClick={() => switchMode(mode === "login" ? "register" : "login")}>
             {mode === "login" ? t.loginNoAccount : t.registerHaveAccount}
           </button>
         </p>

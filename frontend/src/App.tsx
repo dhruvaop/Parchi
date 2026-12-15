@@ -1,9 +1,10 @@
-import { lazy, Suspense } from "react";
+import { Component, lazy, Suspense, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthContext";
 import { AuthScreen } from "@/components/AuthScreen";
 import { SiteFooter, SiteHeader, Wordmark } from "@/components/chrome";
 import { HealthCheck } from "@/components/HealthCheck";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { formatRupees } from "@/lib/money";
 
@@ -21,12 +22,34 @@ function Boot() {
   return <p className="px-4 py-20 text-center text-sm text-muted-foreground">{t.commonLoading}</p>;
 }
 
+function ChunkError() {
+  const { t } = useI18n();
+  return (
+    <div className="mx-auto flex min-h-svh max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
+      <p role="alert">{t.chunkError}</p>
+      <Button type="button" onClick={() => window.location.reload()}>{t.chunkReload}</Button>
+    </div>
+  );
+}
+
+class RouteBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? <ChunkError /> : this.props.children;
+  }
+}
+
 export default function App() {
   const slug = customerSlug();
   return (
-    <Suspense fallback={<Boot />}>
-      {slug ? <CustomerParchi slug={slug} /> : <ShopkeeperApp />}
-    </Suspense>
+    <RouteBoundary>
+      <Suspense fallback={<Boot />}>
+        {slug ? <CustomerParchi slug={slug} /> : <ShopkeeperApp />}
+      </Suspense>
+    </RouteBoundary>
   );
 }
 
@@ -35,7 +58,7 @@ function ShopkeeperApp() {
   return (
     <div className="flex min-h-svh flex-col">
       <SiteHeader />
-      <main id="content" className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1">
         {session ? (
           <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
             <ShopDashboard />
@@ -65,7 +88,7 @@ function Landing() {
             <h1 className="mt-4">
               <span className="wordmark-latin">Parchi</span>
               <Wordmark />
-              <span className="mt-6 block max-w-xl text-[clamp(1.7rem,3.6vw,2.85rem)] font-extrabold leading-[1.12] tracking-[-0.035em]">
+              <span className="hero-promise mt-6 block max-w-xl text-[clamp(1.7rem,3.6vw,2.85rem)] font-extrabold leading-[1.12] tracking-[-0.035em]">
                 {t.heroPromise}
               </span>
             </h1>

@@ -75,28 +75,31 @@ export function ShopDashboard() {
   return (
     <div className="space-y-6">
       <section className="panel overflow-hidden">
-        <div className="flex flex-wrap items-start justify-between gap-4 px-5 py-5 sm:px-7 sm:py-6">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 sm:items-start sm:px-7 sm:py-6">
           <div className="min-w-0">
-            <p className="kicker">{t.navShop}</p>
-            <h1 className="mt-2 truncate text-3xl font-extrabold tracking-[-0.04em] sm:text-4xl">{shop.shopName}</h1>
-            <p className="mt-1 text-muted-foreground">{user.ownerName}</p>
+            <p className="kicker hidden sm:block">{t.navShop}</p>
+            <h1 className="truncate text-xl font-extrabold tracking-[-0.04em] sm:mt-2 sm:text-4xl">{shop.shopName}</h1>
+            <p className="truncate text-sm text-muted-foreground">{user.ownerName}</p>
           </div>
-          <Button variant="outline" size="sm" onClick={logout}>
+          <Button variant="outline" size="sm" className="shrink-0" onClick={logout}>
             <LogOut aria-hidden />
             {t.signOut}
           </Button>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-[#f6f1dc] px-5 py-4 sm:px-7">
+        <div className="flex items-center justify-between gap-2 border-t bg-paper-strip px-4 py-2 sm:px-7 sm:py-4">
           <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">{t.publicLink}</p>
-            <p className="mt-1 break-all font-mono text-sm">{publicLink}</p>
+            <p className="hidden text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground sm:block">{t.publicLink}</p>
+            <p className="truncate font-mono text-xs sm:mt-1 sm:break-all sm:text-sm">
+              <span className="sr-only sm:hidden">{t.publicLink} </span>
+              {publicLink}
+            </p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void copyLink()}>
+          <Button variant="outline" size="sm" className="shrink-0" onClick={() => void copyLink()}>
             {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
             {copied ? t.commonCopied : t.shopCopyLink}
           </Button>
         </div>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4 text-sm sm:px-7">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-xs sm:gap-x-6 sm:px-7 sm:py-4 sm:text-sm">
           <p>
             <span className="text-muted-foreground">{t.whatsappPhone}: </span>
             <span className="font-semibold">{shop.whatsappPhone ? `+91 ${shop.whatsappPhone}` : "—"}</span>

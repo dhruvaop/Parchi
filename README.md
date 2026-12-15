@@ -71,7 +71,7 @@ The frontend keeps the JWT **in memory only** (reload = signed out; no refresh t
 - Guest token = 256-bit `SecureRandom`, URL-safe; only its SHA-256 hex is stored (`parchi_orders.guest_token_hash`); compared with `MessageDigest.isEqual`; never logged.
 - Rate limits key on the remote address only (`X-Forwarded-For` is ignored); in-memory, single node.
 - Audit events added: `RATE_ITEM_CREATED`, `RATE_ITEM_UPDATED`, `RATE_ITEM_DELETED`, `PARCHI_SUBMITTED` (no PII/tokens).
-- Frontend: Rate Card tab on the dashboard (with copyable `/p/<shopSlug>` link) and the zero-login customer builder at `/p/:shopSlug` (client-side pathname routing; the dev server and any static host must fall back to `index.html`). 12 UI languages (190 keys each, `frontend/src/i18n/messages.json`). The guest token lives in component memory only.
+- Frontend: Rate Card tab on the dashboard (with copyable `/p/<shopSlug>` link) and the zero-login customer builder at `/p/:shopSlug` (client-side pathname routing; the dev server and any static host must fall back to `index.html`). 12 UI languages (196 keys each, `frontend/src/i18n/messages.json`). The guest token lives in component memory only.
 
 ## Stage 3 + 4 API (parser, parchi queue, weigh-in, wa.me, udhaar)
 | Method & path | Auth | Notes |

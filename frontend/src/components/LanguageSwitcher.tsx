@@ -1,4 +1,5 @@
 import { LANGUAGES, useI18n, type LangCode } from "@/i18n";
+import { focusRing } from "@/lib/controls";
 
 export function LanguageSwitcher() {
   const { lang, setLang, t } = useI18n();
@@ -8,7 +9,7 @@ export function LanguageSwitcher() {
       <select
         value={lang}
         onChange={(e) => setLang(e.target.value as LangCode)}
-        className="h-11 max-w-[9.5rem] rounded-full border border-border bg-white px-3 text-sm font-semibold text-foreground focus-visible:outline-none sm:max-w-none"
+        className={`h-11 max-w-[9.5rem] rounded-full border border-input bg-white px-3 text-sm font-semibold text-foreground sm:max-w-none ${focusRing}`}
         aria-label={t.language}
       >
         {LANGUAGES.map((l) => (
