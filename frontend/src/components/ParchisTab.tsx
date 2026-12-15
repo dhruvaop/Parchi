@@ -3,7 +3,7 @@ import { ArrowLeft, Check, Copy, Loader2, MessageCircle, Wallet } from "lucide-r
 import { useAuth } from "@/auth/AuthContext";
 import { Field } from "@/components/Field";
 import { QuickParse } from "@/components/QuickParse";
-import { toneForStatus } from "@/components/status";
+import { statusLabel, toneOf } from "@/components/status";
 import { useUnitLabel } from "@/components/UnitText";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,7 +65,7 @@ export function ParchisTab() {
           <h2 className="text-lg font-extrabold tracking-[-0.03em]">{t.navParchis}</h2>
           <select aria-label={t.weighMarkAs} value={filter} onChange={(e) => setFilter(e.target.value)}
             className={`${selectClass} w-auto`}>
-            {STATUSES.map((s) => <option key={s} value={s}>{s || "—"}</option>)}
+            {STATUSES.map((s) => <option key={s} value={s}>{s ? statusLabel(s, t) : "—"}</option>)}
           </select>
         </div>
         {error && <p role="alert" className={`mt-3 ${alertClass}`}>{error}</p>}
@@ -84,7 +84,7 @@ export function ParchisTab() {
                       <p className="text-xs text-muted-foreground">{fmtInt(p.lineCount)} · {new Date(p.createdAt).toLocaleString()}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <Badge variant={toneForStatus(p.status)}>{p.status}</Badge>
+                      <Badge variant={toneOf(p.status)}>{statusLabel(p.status, t)}</Badge>
                       <span className="text-sm font-bold tabular-nums">{formatRupees(p.finalPayable ?? p.estimatedSubtotal)}</span>
                     </div>
                   </button>
@@ -194,13 +194,13 @@ function ReconcileView({ id, onBack }: { id: number; onBack: () => void }) {
             <h2 className="text-lg font-extrabold tracking-[-0.03em]">{t.weighTitle} · #{p.id}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{p.customerName ?? "—"}</p>
           </div>
-          <Badge variant={toneForStatus(p.status)}>{p.status}</Badge>
+          <Badge variant={toneOf(p.status)}>{statusLabel(p.status, t)}</Badge>
         </div>
         <ul className="mt-4 space-y-3">
           {p.lines.map((l) => {
             const e = edits[l.id];
             return (
-              <li key={l.id} className="rounded-2xl border border-[#e4d7ae] bg-white/70 p-3 text-sm">
+              <li key={l.id} className="rounded-2xl border border-receipt-edge bg-white/70 p-3 text-sm">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{l.canonicalName ?? l.rawLineText ?? "—"}</p>
@@ -252,7 +252,7 @@ function ReconcileView({ id, onBack }: { id: number; onBack: () => void }) {
         ) : (
           <p className="mt-4 flex items-center gap-1 text-sm font-semibold text-ok-fg"><Check className="size-4" aria-hidden />{t.weighFinalized}</p>
         )}
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-[#e4d7ae] pt-4">
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-receipt-edge pt-4">
           <Button asChild variant="outline">
             <a href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden />{final ? t.shareFinal : t.shareEstimate}</a>
           </Button>

@@ -116,8 +116,8 @@ export function CustomerParchi({ slug }: { slug: string }) {
 
   return (
     <div className="flex min-h-svh flex-col">
-      <SiteHeader />
-      <main id="content" className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-4 py-8 sm:px-6 sm:py-12">
+      <SiteHeader detail={shop?.shopName ?? slug} />
+      <main id="content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-4 py-8 sm:px-6 sm:py-12">
         {loadError && <p role="alert" className={alertClass}>{loadError}</p>}
         {!shop && !loadError && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{t.commonLoading}</p>}
 
@@ -132,7 +132,7 @@ export function CustomerParchi({ slug }: { slug: string }) {
         {shop && submitted && <SubmittedView view={submitted.view} warnings={submitted.warnings} />}
 
         {shop && !submitted && (
-          <>
+          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10">
             <section className="space-y-4">
               <div>
                 <span className="text-4xl font-extrabold tracking-[-0.04em] text-primary">01</span>
@@ -147,6 +147,7 @@ export function CustomerParchi({ slug }: { slug: string }) {
               )}
             </section>
 
+            <div className="space-y-8 lg:sticky lg:top-20">
             <section className="space-y-4">
               <span className="text-4xl font-extrabold tracking-[-0.04em] text-primary">02</span>
               <QuickParse
@@ -187,7 +188,7 @@ export function CustomerParchi({ slug }: { slug: string }) {
                     {lines.map((l, idx) => {
                       const p = totals.per[idx];
                       return (
-                        <li key={l.key} className="flex items-center justify-between gap-3 rounded-2xl border border-[#e4d7ae] bg-white/70 p-3 text-sm">
+                        <li key={l.key} className="flex items-center justify-between gap-3 rounded-2xl border border-receipt-edge bg-white/70 p-3 text-sm">
                           <div className="min-w-0">
                             <p className="truncate font-semibold">{l.text}</p>
                             <p className="text-muted-foreground">{l.parsed?.requestedType === "AMOUNT_INR" ? formatRupees(l.parsed.requestedQty) : `${formatQty(Number(toMilli(l.qty) ?? 0n) / 1000)} ${unitLabel(l.unit)}`}</p>
@@ -223,7 +224,8 @@ export function CustomerParchi({ slug }: { slug: string }) {
                 </div>
               </section>
             </form>
-          </>
+            </div>
+          </div>
         )}
         <p className="text-center text-xs text-muted-foreground">{t.disclaimerNotGst}</p>
       </main>
@@ -280,7 +282,7 @@ function SubmittedView({ view, warnings }: { view: GuestParchiView; warnings: st
       </div>
       <ul className="mt-4 space-y-2">
         {view.lines.map((l: GuestLine) => (
-          <li key={l.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#e4d7ae] bg-white/70 p-3 text-sm">
+          <li key={l.id} className="flex items-center justify-between gap-3 rounded-2xl border border-receipt-edge bg-white/70 p-3 text-sm">
             <div className="min-w-0">
               <p className="truncate font-semibold">{l.canonicalName ?? l.rawLineText}</p>
               <p className="text-muted-foreground">{formatQty(l.requestedQty)} {unitLabel(l.requestedUnit)}</p>
