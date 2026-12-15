@@ -147,7 +147,8 @@ public class PublicService {
         subtotal = Pricing.money(subtotal);
 
         String contentHash = contentHash(shop.id(), phone, priced);
-        Integer dupes = jdbc.queryForObject("SELECT COUNT(*) FROM parchi_orders WHERE shop_id = ? AND content_hash = ? AND created_at > ?",
+        Integer dupes = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM parchi_orders WHERE shop_id = ? AND content_hash = ? AND created_at > ? AND deleted_at IS NULL",
                 Integer.class, shop.id(), contentHash, OffsetDateTime.now().minusMinutes(15));
         boolean duplicate = dupes != null && dupes > 0;
         if (duplicate) {
@@ -240,7 +241,7 @@ public class PublicService {
                 rs.getString("status"), rs.getString("payment_status"), rs.getBigDecimal("estimated_subtotal"),
                 rs.getBigDecimal("final_payable"), rs.getObject("created_at", OffsetDateTime.class));
         List<Row> rows = jdbc.query("SELECT guest_token_hash, shop_id, customer_name, status, payment_status, estimated_subtotal, final_payable, created_at "
-                + "FROM parchi_orders WHERE id = ?", m, id);
+                + "FROM parchi_orders WHERE id = ? AND deleted_at IS NULL", m, id);
         Row row = rows.isEmpty() ? null : rows.get(0);
 
         String presented = token == null || token.isBlank() || token.length() > 128 ? "" : Hashes.sha256Hex(token);

@@ -1,24 +1,34 @@
-import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Check, Copy, Loader2, MessageCircle, Wallet } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, Copy, Loader2, MessageCircle, Trash2, Wallet } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
 import { Field } from "@/components/Field";
 import { QuickParse } from "@/components/QuickParse";
 import { statusLabel, toneOf } from "@/components/status";
 import { useUnitLabel } from "@/components/UnitText";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useI18n } from "@/i18n";
+import { fmt, useI18n } from "@/i18n";
 import {
-  ApiError, addUdhaar, createShopParchi, getParchi, listParchis, parseShop, parsedToLine, reconcileParchi, safeWaMe,
+  ApiError, addUdhaar, createShopParchi, deleteParchi, getParchi, listParchis, parseShop, parsedToLine, reconcileParchi, safeWaMe,
   type ParchiDetail, type ParchiLine, type ParchiSummary, type ReconcileLineInput,
 } from "@/lib/api";
-import { alertClass, selectClass } from "@/lib/controls";
+import { alertClass, focusRing, selectClass } from "@/lib/controls";
 import { errorText } from "@/lib/errors";
 import { formatQty, formatRupees } from "@/lib/money";
 
 const STATUSES = ["", "DRAFT", "ESTIMATED", "WEIGHING", "FINALIZED", "SETTLED"];
 const LINE_STATUSES = ["FULFILLED", "PARTIAL", "OUT_OF_STOCK"] as const;
+
+type DeleteTarget = { id: number; name: string };
+
+function slipName(name: string | null, id: number) {
+  const trimmed = name?.trim();
+  return trimmed ? trimmed : `#${id}`;
+}
 
 export function ParchisTab() {
   const { t } = useI18n();
@@ -29,6 +39,13 @@ export function ParchisTab() {
   const [openId, setOpenId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [walkInName, setWalkInName] = useState("");
+  const [pending, setPending] = useState<DeleteTarget | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const deletingRef = useRef(false);
+  const restoreFocus = useRef(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   const handle = useCallback((e: unknown, opts?: { authFailure?: boolean }) => {
     // Expired / invalid session token on an authenticated call -> sign out cleanly (the login screen's 401 keeps its message).
@@ -40,13 +57,50 @@ export function ParchisTab() {
     try { setItems(await listParchis(token, filter || undefined)); } catch (e) { handle(e); }
   }, [token, filter, handle]);
   useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  useEffect(() => {
+    if (!restoreFocus.current || openId !== null) return;
+    headingRef.current?.focus();
+  }, [openId, notice, items]);
 
-  if (openId !== null) {
-    return <ReconcileView id={openId} onBack={() => { setOpenId(null); void reload(); }} />;
+  async function confirmDelete() {
+    if (!pending || deletingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
+    setDialogError(null);
+    const target = pending;
+    try {
+      await deleteParchi(token, target.id);
+      setItems((prev) => prev?.filter((row) => row.id !== target.id) ?? prev);
+      if (openId === target.id) setOpenId(null);
+      void reload();
+      restoreFocus.current = true;
+      setNotice(t.parchiDeleted);
+      setPending(null);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) { logout(); return; }
+      setDialogError(errorText(e, t));
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
+    }
+  }
+
+  function askDelete(target: DeleteTarget) {
+    setDialogError(null);
+    setPending(target);
   }
 
   return (
     <div className="space-y-4">
+      {openId !== null ? (
+        <ReconcileView id={openId} onBack={() => { setOpenId(null); void reload(); }} onAskDelete={askDelete} />
+      ) : (
+      <>
       <QuickParse
         parse={(text) => parseShop(token, text)}
         actionLabel={t.shortParse}
@@ -62,7 +116,7 @@ export function ParchisTab() {
         onChange={(e) => setWalkInName(e.target.value)} />
       <section className="panel p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-extrabold tracking-[-0.03em]">{t.navParchis}</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="rounded-md text-lg font-extrabold tracking-[-0.03em] focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[#182473]">{t.navParchis}</h2>
           <select aria-label={t.weighMarkAs} value={filter} onChange={(e) => setFilter(e.target.value)}
             className={`${selectClass} w-auto`}>
             {STATUSES.map((s) => <option key={s} value={s}>{s ? statusLabel(s, t) : "—"}</option>)}
@@ -77,8 +131,8 @@ export function ParchisTab() {
           ) : (
             <ul className="space-y-2">
               {items.map((p) => (
-                <li key={p.id}>
-                  <button type="button" onClick={() => setOpenId(p.id)} className="flex w-full items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-3 text-left transition-colors hover:bg-muted">
+                <li key={p.id} className="flex items-stretch gap-1 rounded-2xl border bg-white pr-1">
+                  <button type="button" onClick={() => setOpenId(p.id)} className={`flex min-h-11 flex-1 items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-muted ${focusRing}`}>
                     <div className="min-w-0">
                       <p className="truncate font-semibold">#{p.id} · {p.customerName ?? "—"}</p>
                       <p className="text-xs text-muted-foreground">{fmtInt(p.lineCount)} · {new Date(p.createdAt).toLocaleString()}</p>
@@ -88,12 +142,50 @@ export function ParchisTab() {
                       <span className="text-sm font-bold tabular-nums">{formatRupees(p.finalPayable ?? p.estimatedSubtotal)}</span>
                     </div>
                   </button>
+                  <Button type="button" variant="ghost" size="icon" className="my-auto text-stop-fg hover:bg-stop-bg hover:text-stop-fg"
+                    aria-label={`${t.parchiDelete}: ${slipName(p.customerName, p.id)}`}
+                    onClick={() => askDelete({ id: p.id, name: slipName(p.customerName, p.id) })}>
+                    <Trash2 aria-hidden />
+                  </Button>
                 </li>
               ))}
             </ul>
           )}
         </div>
       </section>
+      </>
+      )}
+      <AlertDialog open={pending !== null} onOpenChange={(open) => { if (!open && !deleting) { setPending(null); setDialogError(null); } }}>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            if (!restoreFocus.current) return;
+            event.preventDefault();
+            restoreFocus.current = false;
+            requestAnimationFrame(() => headingRef.current?.focus());
+          }}
+        >
+          <AlertDialogTitle>{t.parchiDeleteTitle}</AlertDialogTitle>
+          <AlertDialogDescription asChild>
+            <div className="mt-2 space-y-2 text-sm leading-relaxed text-muted-foreground">
+              <p>{fmt(t.parchiDeleteBody, { name: pending?.name ?? "" })}</p>
+              <p>{t.parchiDeleteUdhaar}</p>
+            </div>
+          </AlertDialogDescription>
+          {dialogError && <p role="alert" className={`mt-3 ${alertClass}`}>{dialogError}</p>}
+          <div className="mt-6 flex flex-wrap justify-end gap-2">
+            <AlertDialogCancel type="button" disabled={deleting}>{t.commonCancel}</AlertDialogCancel>
+            <AlertDialogAction type="button" disabled={deleting} onClick={(event) => { event.preventDefault(); void confirmDelete(); }}>
+              {deleting && <Loader2 className="animate-spin" aria-hidden />}
+              {deleting ? t.parchiDeleting : t.parchiDelete}
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+      {notice && (
+        <div role="status" className="fixed bottom-4 left-1/2 z-50 max-w-[min(100%-2rem,24rem)] -translate-x-1/2 rounded-full border border-ok-fg/20 bg-ok-bg px-4 py-3 text-center text-sm font-semibold text-ok-fg shadow-lg">
+          {notice}
+        </div>
+      )}
     </div>
   );
 }
@@ -104,7 +196,7 @@ function fmtInt(n: number) {
 
 type Edit = { qty: string; status: string; rate: string };
 
-function ReconcileView({ id, onBack }: { id: number; onBack: () => void }) {
+function ReconcileView({ id, onBack, onAskDelete }: { id: number; onBack: () => void; onAskDelete: (target: DeleteTarget) => void }) {
   const { t } = useI18n();
   const unitLabel = useUnitLabel();
   const { session, logout } = useAuth();
@@ -264,6 +356,9 @@ function ReconcileView({ id, onBack }: { id: number; onBack: () => void }) {
               <Wallet aria-hidden />{udhaarDone || p.udhaarRecorded ? t.udhaarSaved : t.udhaarAdd}
             </Button>
           )}
+          <Button type="button" variant="destructive" disabled={busy} onClick={() => onAskDelete({ id: p.id, name: slipName(p.customerName, p.id) })}>
+            <Trash2 aria-hidden />{t.parchiDelete}
+          </Button>
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t.shareLongNote}</p>
         <div className="mt-3">

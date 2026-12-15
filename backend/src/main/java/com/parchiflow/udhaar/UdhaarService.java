@@ -120,7 +120,8 @@ public class UdhaarService {
         String phone = Identifiers.phoneOrNull(r.customerPhone(), "customerPhone");
         Long parchiId = r.parchiOrderId();
         if (parchiId != null) {
-            List<String[]> po = jdbc.query("SELECT customer_name, customer_phone FROM parchi_orders WHERE id = ? AND shop_id = ?",
+            List<String[]> po = jdbc.query(
+                    "SELECT customer_name, customer_phone FROM parchi_orders WHERE id = ? AND shop_id = ? AND deleted_at IS NULL",
                     (rs, i) -> new String[] {rs.getString(1), rs.getString(2)}, parchiId, me.shopId());
             if (po.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "Parchi not found");
             Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM udhaar_records WHERE parchi_order_id = ? AND entry_type = 'DEBIT'", Integer.class, parchiId);
