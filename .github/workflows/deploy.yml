@@ -1,0 +1,200 @@
+name: Deploy
+
+# Production only. Pull requests stay on CI plus the Vercel Git preview.
+# This file on the default branch is the one workflow_run executes, so a pull
+# request cannot change the deploy steps or read the production secrets.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+env:
+  PRODUCTION_API_URL: https://parchiflow-api.onrender.com
+  PRODUCTION_WEB_URL: https://parchiflow-virid.vercel.app
+  VERCEL_CLI_VERSION: "69.2.0"
+
+jobs:
+  not-main:
+    name: Require main
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Stop
+        run: echo "Run Deploy from the main branch. This run does not deploy." && exit 1
+
+  tests:
+    name: Re-run test suite
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  gate:
+    name: Choose the commit
+    needs: [tests]
+    if: >-
+      ${{ !cancelled() && (
+        github.event_name == 'workflow_run' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.tests.result == 'success')
+      ) }}
+    runs-on: ubuntu-latest
+    outputs:
+      proceed: ${{ steps.tip.outputs.proceed || steps.decide.outputs.proceed }}
+      sha: ${{ steps.tip.outputs.sha || steps.decide.outputs.sha }}
+    steps:
+      - name: Accept only a green push to main, or a manual run
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          qualify=false
+          if [[ "$EVENT_NAME" == "workflow_run" && "$RUN_CONCLUSION" == "success" && "$RUN_EVENT" == "push" && "$HEAD_BRANCH" == "main" ]]; then
+            qualify=true
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            qualify=true
+          fi
+          echo "qualify=${qualify}" >> "$GITHUB_OUTPUT"
+          if [[ "$qualify" != "true" ]]; then
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            echo "sha=" >> "$GITHUB_OUTPUT"
+            echo "Not a successful push to main. Not deploying."
+          fi
+
+      - name: Check out the tested commit
+        if: steps.decide.outputs.qualify == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Deploy only if this commit is still the tip of main
+        id: tip
+        if: steps.decide.outputs.qualify == 'true'
+        run: |
+          set -euo pipefail
+          result="$(bash .github/scripts/main-tip.sh)"
+          sha="${result%%$'\n'*}"
+          state="${result##*$'\n'}"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          if [[ "$state" == "tip" && "$sha" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            echo "Deploying ${sha}."
+          else
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping deploy."
+          fi
+
+  render:
+    name: Deploy API (Render)
+    needs: [gate]
+    if: needs.gate.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - name: Check out the commit to deploy
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+
+      - name: Confirm the commit is still the tip of main
+        id: tip
+        env:
+          DEPLOY_SHA: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          result="$(bash .github/scripts/main-tip.sh)"
+          sha="${result%%$'\n'*}"
+          state="${result##*$'\n'}"
+          if [[ "$state" == "tip" && "$sha" == "$DEPLOY_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping the Render deploy."
+          fi
+
+      - name: Trigger the deploy hook
+        if: steps.tip.outputs.current == 'true'
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          DEPLOY_SHA: ${{ needs.gate.outputs.sha }}
+        run: bash .github/scripts/render-deploy-hook.sh
+
+      - name: Wait for this commit to serve /api/public/health
+        if: steps.tip.outputs.current == 'true'
+        env:
+          DEPLOY_SHA: ${{ needs.gate.outputs.sha }}
+        run: bash .github/scripts/wait-for-live.sh --url "${PRODUCTION_API_URL}/api/public/health" --timeout 1200 --interval 15 --commit "$DEPLOY_SHA"
+
+  vercel:
+    name: Deploy frontend (Vercel)
+    needs: [gate]
+    if: needs.gate.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - name: Check out the commit to deploy
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+
+      - name: Confirm the commit is still the tip of main
+        id: tip
+        env:
+          DEPLOY_SHA: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          result="$(bash .github/scripts/main-tip.sh)"
+          sha="${result%%$'\n'*}"
+          state="${result##*$'\n'}"
+          if [[ "$state" == "tip" && "$sha" == "$DEPLOY_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping the Vercel deploy."
+          fi
+
+      - name: Set up Node 22
+        if: steps.tip.outputs.current == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install the Vercel CLI
+        if: steps.tip.outputs.current == 'true'
+        run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
+
+      - name: Build and deploy production
+        if: steps.tip.outputs.current == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$VERCEL_TOKEN" || { echo "Missing secret VERCEL_TOKEN"; exit 1; }
+          test -n "$VERCEL_ORG_ID" || { echo "Missing secret VERCEL_ORG_ID"; exit 1; }
+          test -n "$VERCEL_PROJECT_ID" || { echo "Missing secret VERCEL_PROJECT_ID"; exit 1; }
+          # Run at the repository root. The Vercel project's Root Directory is
+          # frontend; `vercel pull` stores that setting and `vercel build` uses it.
+          # Do not pass --token. The CLI reads VERCEL_TOKEN from the environment.
+          vercel pull --yes --environment=production
+          vercel build --prod --yes
+          vercel deploy --prebuilt --prod --yes
+
+      - name: Wait for production /
+        if: steps.tip.outputs.current == 'true'
+        run: bash .github/scripts/wait-for-live.sh --url "${PRODUCTION_WEB_URL}/" --timeout 180 --interval 5 --body-contains ParchiFlow
