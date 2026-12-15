@@ -3,16 +3,17 @@ import { ArrowLeft, Check, Copy, Loader2, MessageCircle, Wallet } from "lucide-r
 import { useAuth } from "@/auth/AuthContext";
 import { Field } from "@/components/Field";
 import { QuickParse } from "@/components/QuickParse";
+import { toneForStatus } from "@/components/status";
 import { useUnitLabel } from "@/components/UnitText";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
 import {
   ApiError, addUdhaar, createShopParchi, getParchi, listParchis, parseShop, parsedToLine, reconcileParchi, safeWaMe,
   type ParchiDetail, type ParchiLine, type ParchiSummary, type ReconcileLineInput,
 } from "@/lib/api";
+import { alertClass, selectClass } from "@/lib/controls";
 import { errorText } from "@/lib/errors";
 import { formatQty, formatRupees } from "@/lib/money";
 
@@ -59,40 +60,40 @@ export function ParchisTab() {
       />
       <Input aria-label={t.pubCustomerName} placeholder={t.pubCustomerName} value={walkInName} maxLength={80}
         onChange={(e) => setWalkInName(e.target.value)} />
-      <Card>
-        <CardHeader className="flex-row items-center justify-between gap-3">
-          <CardTitle>{t.navParchis}</CardTitle>
+      <section className="panel p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-extrabold tracking-[-0.03em]">{t.navParchis}</h2>
           <select aria-label={t.weighMarkAs} value={filter} onChange={(e) => setFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+            className={`${selectClass} w-auto`}>
             {STATUSES.map((s) => <option key={s} value={s}>{s || "—"}</option>)}
           </select>
-        </CardHeader>
-        <CardContent>
-          {error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}
+        </div>
+        {error && <p role="alert" className={`mt-3 ${alertClass}`}>{error}</p>}
+        <div className="mt-4">
           {items === null ? (
             <p className="text-sm text-muted-foreground">{t.commonLoading}</p>
           ) : items.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t.commonEmpty}</p>
           ) : (
-            <ul className="divide-y rounded-md border">
+            <ul className="space-y-2">
               {items.map((p) => (
                 <li key={p.id}>
-                  <button type="button" onClick={() => setOpenId(p.id)} className="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-muted">
+                  <button type="button" onClick={() => setOpenId(p.id)} className="flex w-full items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-3 text-left transition-colors hover:bg-muted">
                     <div className="min-w-0">
-                      <p className="truncate font-medium">#{p.id} · {p.customerName ?? "—"}</p>
+                      <p className="truncate font-semibold">#{p.id} · {p.customerName ?? "—"}</p>
                       <p className="text-xs text-muted-foreground">{fmtInt(p.lineCount)} · {new Date(p.createdAt).toLocaleString()}</p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant="outline">{p.status}</Badge>
-                      <span className="text-sm">{formatRupees(p.finalPayable ?? p.estimatedSubtotal)}</span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge variant={toneForStatus(p.status)}>{p.status}</Badge>
+                      <span className="text-sm font-bold tabular-nums">{formatRupees(p.finalPayable ?? p.estimatedSubtotal)}</span>
                     </div>
                   </button>
                 </li>
               ))}
             </ul>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }
@@ -187,85 +188,88 @@ function ReconcileView({ id, onBack }: { id: number; onBack: () => void }) {
   return (
     <div className="space-y-4">
       <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft aria-hidden />{t.commonBack}</Button>
-      <Card>
-        <CardHeader>
-          <CardTitle>{t.weighTitle} · #{p.id}</CardTitle>
-          <CardDescription>{p.customerName ?? "—"} · <Badge variant="outline">{p.status}</Badge></CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <ul className="divide-y rounded-md border">
-            {p.lines.map((l) => {
-              const e = edits[l.id];
-              return (
-                <li key={l.id} className="space-y-2 p-3 text-sm">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{l.canonicalName ?? l.rawLineText ?? "—"}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {t.weighRequested}: {l.requestedType === "AMOUNT_INR" ? formatRupees(l.requestedQty) : `${formatQty(l.requestedQty)} ${unitLabel(l.requestedUnit)}`}
-                        {l.unitRateSnapshot !== null ? ` · ${formatRupees(l.unitRateSnapshot)}/${unitLabel(l.rateUnit ?? "")}` : ""}
-                      </p>
-                    </div>
-                    <span className="shrink-0">{formatRupees(l.actualLineTotal ?? l.estimatedLineTotal)}</span>
+      <section className="receipt p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-extrabold tracking-[-0.03em]">{t.weighTitle} · #{p.id}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{p.customerName ?? "—"}</p>
+          </div>
+          <Badge variant={toneForStatus(p.status)}>{p.status}</Badge>
+        </div>
+        <ul className="mt-4 space-y-3">
+          {p.lines.map((l) => {
+            const e = edits[l.id];
+            return (
+              <li key={l.id} className="rounded-2xl border border-[#e4d7ae] bg-white/70 p-3 text-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{l.canonicalName ?? l.rawLineText ?? "—"}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {t.weighRequested}: {l.requestedType === "AMOUNT_INR" ? formatRupees(l.requestedQty) : `${formatQty(l.requestedQty)} ${unitLabel(l.requestedUnit)}`}
+                      {l.unitRateSnapshot !== null ? ` · ${formatRupees(l.unitRateSnapshot)}/${unitLabel(l.rateUnit ?? "")}` : ""}
+                    </p>
                   </div>
-                  {!final && e && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Input aria-label={t.weighEnterWeight} className="w-24" inputMode="decimal" maxLength={10} value={e.qty}
-                        placeholder={l.requestedType === "AMOUNT_INR" ? (l.rateUnit ? unitLabel(l.rateUnit) : "") : ""}
-                        disabled={e.status === "OUT_OF_STOCK" || (l.requestedType === "AMOUNT_INR" && !l.rateUnit)}
-                        onChange={(ev) => setEdits({ ...edits, [l.id]: { ...e, qty: ev.target.value } })} />
-                      <span className="text-xs">{unitLabel(l.requestedType === "AMOUNT_INR" ? (l.rateUnit ?? "") : l.requestedUnit)}</span>
-                      <select aria-label={t.weighMarkAs} value={e.status} onChange={(ev) => setEdits({ ...edits, [l.id]: { ...e, status: ev.target.value } })}
-                        className="h-9 rounded-md border border-input bg-background px-2 text-sm">
-                        <option value="FULFILLED">{t.statusFulfilled}</option>
-                        <option value="PARTIAL">{t.statusPartial}</option>
-                        <option value="OUT_OF_STOCK">{t.statusOutOfStock}</option>
-                      </select>
-                      {l.unitRateSnapshot === null && l.requestedType !== "AMOUNT_INR" && (
-                        <Input aria-label={t.unmSetPrice} placeholder={`${t.unmSetPrice} ₹`} className="w-28" inputMode="decimal" maxLength={9}
-                          value={e.rate} onChange={(ev) => setEdits({ ...edits, [l.id]: { ...e, rate: ev.target.value } })} />
-                      )}
-                    </div>
-                  )}
-                  {final && l.actualQty !== null && (
-                    <p className="text-xs">{t.weighActual}: {formatQty(l.actualQty)} {unitLabel(l.actualUnit ?? "")}</p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="space-y-1 border-t pt-3 text-sm">
-            <div className="flex justify-between"><span>{t.weighSubtotal}</span><span>{formatRupees(p.actualSubtotal ?? p.estimatedSubtotal)}</span></div>
-            {p.roundOff !== null && <div className="flex justify-between"><span>{t.weighRoundOff}</span><span>{formatRupees(p.roundOff)}</span></div>}
-            {final && <div className="flex justify-between text-base font-bold"><span>{t.weighFinalTotal}</span><span>{formatRupees(p.finalPayable)}</span></div>}
+                  <span className="shrink-0 font-bold tabular-nums">{formatRupees(l.actualLineTotal ?? l.estimatedLineTotal)}</span>
+                </div>
+                {!final && e && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Input aria-label={t.weighEnterWeight} className="h-11 w-24" inputMode="decimal" maxLength={10} value={e.qty}
+                      placeholder={l.requestedType === "AMOUNT_INR" ? (l.rateUnit ? unitLabel(l.rateUnit) : "") : ""}
+                      disabled={e.status === "OUT_OF_STOCK" || (l.requestedType === "AMOUNT_INR" && !l.rateUnit)}
+                      onChange={(ev) => setEdits({ ...edits, [l.id]: { ...e, qty: ev.target.value } })} />
+                    <span className="text-xs font-semibold">{unitLabel(l.requestedType === "AMOUNT_INR" ? (l.rateUnit ?? "") : l.requestedUnit)}</span>
+                    <select aria-label={t.weighMarkAs} value={e.status} onChange={(ev) => setEdits({ ...edits, [l.id]: { ...e, status: ev.target.value } })}
+                      className={`${selectClass} h-11 w-auto ${e.status === "FULFILLED" ? "bg-ok-bg text-ok-fg" : e.status === "PARTIAL" ? "bg-check-bg text-check-fg" : "bg-stop-bg text-stop-fg"}`}>
+                      <option value="FULFILLED">{t.statusFulfilled}</option>
+                      <option value="PARTIAL">{t.statusPartial}</option>
+                      <option value="OUT_OF_STOCK">{t.statusOutOfStock}</option>
+                    </select>
+                    {l.unitRateSnapshot === null && l.requestedType !== "AMOUNT_INR" && (
+                      <Input aria-label={t.unmSetPrice} placeholder={`${t.unmSetPrice} ₹`} className="h-11 w-32" inputMode="decimal" maxLength={9}
+                        value={e.rate} onChange={(ev) => setEdits({ ...edits, [l.id]: { ...e, rate: ev.target.value } })} />
+                    )}
+                  </div>
+                )}
+                {final && l.actualQty !== null && (
+                  <p className="mt-1 text-xs">{t.weighActual}: {formatQty(l.actualQty)} {unitLabel(l.actualUnit ?? "")}</p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="receipt-rule mt-4 space-y-1 pt-3 text-sm">
+          <div className="flex justify-between"><span>{t.weighSubtotal}</span><span className="tabular-nums font-semibold">{formatRupees(p.actualSubtotal ?? p.estimatedSubtotal)}</span></div>
+          {p.roundOff !== null && <div className="flex justify-between"><span>{t.weighRoundOff}</span><span className="tabular-nums">{formatRupees(p.roundOff)}</span></div>}
+          {final && <div className="flex justify-between text-base font-extrabold"><span>{t.weighFinalTotal}</span><span className="tabular-nums">{formatRupees(p.finalPayable)}</span></div>}
+        </div>
+        {p.warnings.map((w, i) => <p key={i} className="mt-2 text-xs font-medium text-check-fg">{w}</p>)}
+        {error && <p role="alert" className={`mt-3 ${alertClass}`}>{error}</p>}
+        {!final ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => void save(false)}>{busy && <Loader2 className="animate-spin" aria-hidden />}{t.commonSave}</Button>
+            <Button disabled={busy} onClick={() => void save(true)}>{t.weighFinalize}</Button>
           </div>
-          {p.warnings.map((w, i) => <p key={i} className="text-xs text-amber-700">{w}</p>)}
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          {!final ? (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" disabled={busy} onClick={() => void save(false)}>{busy && <Loader2 className="animate-spin" aria-hidden />}{t.commonSave}</Button>
-              <Button disabled={busy} onClick={() => void save(true)}>{t.weighFinalize}</Button>
-            </div>
-          ) : (
-            <p className="flex items-center gap-1 text-sm text-primary"><Check className="size-4" aria-hidden />{t.weighFinalized}</p>
+        ) : (
+          <p className="mt-4 flex items-center gap-1 text-sm font-semibold text-ok-fg"><Check className="size-4" aria-hidden />{t.weighFinalized}</p>
+        )}
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-[#e4d7ae] pt-4">
+          <Button asChild variant="outline">
+            <a href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden />{final ? t.shareFinal : t.shareEstimate}</a>
+          </Button>
+          <Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(p.shareText).then(() => setCopied(true)).catch(() => undefined); }}>
+            {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? t.commonCopied : t.commonCopy}
+          </Button>
+          {final && p.paymentStatus !== "PAID" && (
+            <Button variant="outline" disabled={busy || udhaarDone || p.udhaarRecorded} onClick={() => void toUdhaar()}>
+              <Wallet aria-hidden />{udhaarDone || p.udhaarRecorded ? t.udhaarSaved : t.udhaarAdd}
+            </Button>
           )}
-          <div className="flex flex-wrap gap-2 border-t pt-3">
-            <Button asChild variant="outline">
-              <a href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden />{final ? t.shareFinal : t.shareEstimate}</a>
-            </Button>
-            <Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(p.shareText).then(() => setCopied(true)).catch(() => undefined); }}>
-              {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? t.commonCopied : t.commonCopy}
-            </Button>
-            {final && p.paymentStatus !== "PAID" && (
-              <Button variant="outline" disabled={busy || udhaarDone || p.udhaarRecorded} onClick={() => void toUdhaar()}>
-                <Wallet aria-hidden />{udhaarDone || p.udhaarRecorded ? t.udhaarSaved : t.udhaarAdd}
-              </Button>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground">{t.shareLongNote}</p>
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t.shareLongNote}</p>
+        <div className="mt-3">
           <Field label={t.shareWhatsapp} name="sharePreview" readOnly value={p.shareText.split("\n")[0]} />
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }

@@ -9,12 +9,12 @@ export function Field({ label, hint, optional, id, ...rest }: Props) {
   const fieldId = id ?? `f-${rest.name}`;
   return (
     <div className="space-y-1.5">
-      <label htmlFor={fieldId} className="text-sm font-medium">
+      <label htmlFor={fieldId} className="text-sm font-semibold">
         {label}
         {optional && <span className="ml-1 font-normal text-muted-foreground">({t.optionalLabel})</span>}
       </label>
       <Input id={fieldId} {...rest} />
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {hint && <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
     </div>
   );
 }
