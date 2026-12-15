@@ -3,13 +3,14 @@ import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
 import { Field } from "@/components/Field";
 import { useUnitLabel } from "@/components/UnitText";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useI18n } from "@/i18n";
 import {
   ApiError, createRateItem, deleteRateItem, listRateCard, updateRateItem,
   type BaseUnit, type RateItem, type RateItemInput,
 } from "@/lib/api";
+import { alertClass, selectClass } from "@/lib/controls";
 import { errorText } from "@/lib/errors";
 import { formatRupees } from "@/lib/money";
 
@@ -81,52 +82,54 @@ export function RateCardTab() {
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardHeader className="flex-row items-center justify-between gap-3">
-          <CardTitle>{t.rateTitle}</CardTitle>
+      <section className="panel p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-extrabold tracking-[-0.03em]">{t.rateTitle}</h2>
           <Button size="sm" onClick={() => { setEditing("new"); setError(null); }}>
             <Plus aria-hidden />{t.rateAddItem}
           </Button>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.rateSearch}
-              aria-label={t.rateSearch} maxLength={80}
-              className="h-9 min-w-40 flex-1 rounded-md border border-input bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            <label className="inline-flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
-              {t.rateShowHidden}
-            </label>
-          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <input
+            type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.rateSearch}
+            aria-label={t.rateSearch} maxLength={80}
+            className="h-12 min-w-40 flex-1 rounded-xl border border-input bg-white px-3 text-base focus-visible:outline-none"
+          />
+          <label className="inline-flex min-h-11 items-center gap-2 text-sm font-medium">
+            <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
+            {t.rateShowHidden}
+          </label>
+        </div>
 
-          {error && (
-            <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
-          )}
+        {error && <p role="alert" className={`mt-3 ${alertClass}`}>{error}</p>}
 
+        <div className="mt-4">
           {items === null ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{t.commonLoading}</p>
           ) : visible.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t.rateEmpty}</p>
           ) : (
-            <ul className="divide-y rounded-md border">
+            <ul className="space-y-2">
               {visible.map((i) => (
-                <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-                  <div className="min-w-0">
-                    <p className={`truncate font-medium ${i.active ? "" : "text-muted-foreground line-through"}`}>{i.canonicalName}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {formatRupees(i.ratePerBaseUnit)} / {unitLabel(i.baseUnit)} · {i.isLoose ? t.rateLoose : t.ratePacked}
-                    </p>
-                    {i.aliases.length > 0 && <p className="truncate text-xs text-muted-foreground">{i.aliases.join(", ")}</p>}
+                <li key={i.id} className={`rounded-2xl border bg-white p-4 ${i.active ? "" : "opacity-70"}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className={`truncate font-semibold ${i.active ? "" : "text-mute-fg line-through"}`}>{i.canonicalName}</p>
+                      <p className="text-sm text-muted-foreground">
+                        <span className="font-semibold tabular-nums text-foreground">{formatRupees(i.ratePerBaseUnit)}</span>
+                        {" / "}{unitLabel(i.baseUnit)} · {i.isLoose ? t.rateLoose : t.ratePacked}
+                      </p>
+                      {i.aliases.length > 0 && <p className="truncate text-xs text-muted-foreground">{i.aliases.join(", ")}</p>}
+                    </div>
+                    <Badge variant={i.inStock ? "ok" : "stop"}>{i.inStock ? t.rateInStock : t.statusOutOfStock}</Badge>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="inline-flex items-center gap-1.5 text-xs">
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <label className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium">
                       <input type="checkbox" checked={i.inStock} disabled={busy}
                         onChange={(e) => void run(() => updateRateItem(token, i.id, toInput(i, { inStock: e.target.checked })))} />
                       {t.rateInStock}
                     </label>
-                    <label className="inline-flex items-center gap-1.5 text-xs">
+                    <label className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium">
                       <input type="checkbox" checked={i.active} disabled={busy}
                         onChange={(e) => void run(() => updateRateItem(token, i.id, toInput(i, { active: e.target.checked })))} />
                       {t.rateActive}
@@ -136,7 +139,7 @@ export function RateCardTab() {
                     </Button>
                     {i.active && (
                       confirmId === i.id ? (
-                        <Button variant="outline" size="sm" className="border-destructive text-destructive" disabled={busy}
+                        <Button variant="outline" size="sm" className="border-stop-fg text-stop-fg" disabled={busy}
                           onClick={() => { setConfirmId(null); void run(() => deleteRateItem(token, i.id)); }}>
                           <Trash2 aria-hidden />{t.commonConfirm}
                         </Button>
@@ -151,44 +154,42 @@ export function RateCardTab() {
               ))}
             </ul>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       {editing && (
-        <Card>
-          <CardHeader><CardTitle>{editing === "new" ? t.rateAddItem : t.rateEditItem}</CardTitle></CardHeader>
-          <CardContent>
-            <form key={editing === "new" ? "new" : editing.id} onSubmit={onSubmit} className="space-y-4" noValidate>
-              <Field label={t.rateItemName} name="name" required maxLength={80} defaultValue={editing === "new" ? "" : editing.canonicalName} />
-              <Field label={t.rateAltNames} name="aliases" maxLength={600} defaultValue={editing === "new" ? "" : editing.aliases.join(", ")} />
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={t.ratePrice} name="rate" inputMode="decimal" required maxLength={9}
-                  defaultValue={editing === "new" ? "" : editing.ratePerBaseUnit.toFixed(2)} />
-                <div className="space-y-1.5">
-                  <label htmlFor="f-unit" className="text-sm font-medium">{t.rateUnit}</label>
-                  <select id="f-unit" name="unit" defaultValue={editing === "new" ? "KG" : editing.baseUnit}
-                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    {UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
-                  </select>
-                </div>
+        <section className="panel p-5 sm:p-6">
+          <h2 className="text-lg font-extrabold tracking-[-0.03em]">{editing === "new" ? t.rateAddItem : t.rateEditItem}</h2>
+          <form key={editing === "new" ? "new" : editing.id} onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
+            <Field label={t.rateItemName} name="name" required maxLength={80} defaultValue={editing === "new" ? "" : editing.canonicalName} />
+            <Field label={t.rateAltNames} name="aliases" maxLength={600} defaultValue={editing === "new" ? "" : editing.aliases.join(", ")} />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label={t.ratePrice} name="rate" inputMode="decimal" required maxLength={9}
+                defaultValue={editing === "new" ? "" : editing.ratePerBaseUnit.toFixed(2)} />
+              <div className="space-y-1.5">
+                <label htmlFor="f-unit" className="text-sm font-semibold">{t.rateUnit}</label>
+                <select id="f-unit" name="unit" defaultValue={editing === "new" ? "KG" : editing.baseUnit}
+                  className={`${selectClass} w-full`}>
+                  {UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
+                </select>
               </div>
-              <div className="flex flex-wrap gap-4 text-sm">
-                <label className="inline-flex items-center gap-2">
-                  <input type="checkbox" name="loose" defaultChecked={editing === "new" ? true : editing.isLoose} />{t.rateLoose}
-                </label>
-                <label className="inline-flex items-center gap-2">
-                  <input type="checkbox" name="inStock" defaultChecked={editing === "new" ? true : editing.inStock} />{t.rateInStock}
-                </label>
-              </div>
-              <div className="flex gap-2">
-                <Button type="submit" disabled={busy}>
-                  {busy && <Loader2 className="animate-spin" aria-hidden />}{t.commonSave}
-                </Button>
-                <Button type="button" variant="outline" onClick={() => setEditing(null)}>{t.commonCancel}</Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+            </div>
+            <div className="flex flex-wrap gap-4 text-sm font-medium">
+              <label className="inline-flex min-h-11 items-center gap-2">
+                <input type="checkbox" name="loose" defaultChecked={editing === "new" ? true : editing.isLoose} />{t.rateLoose}
+              </label>
+              <label className="inline-flex min-h-11 items-center gap-2">
+                <input type="checkbox" name="inStock" defaultChecked={editing === "new" ? true : editing.inStock} />{t.rateInStock}
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={busy}>
+                {busy && <Loader2 className="animate-spin" aria-hidden />}{t.commonSave}
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setEditing(null)}>{t.commonCancel}</Button>
+            </div>
+          </form>
+        </section>
       )}
     </div>
   );

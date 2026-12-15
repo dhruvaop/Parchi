@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { CheckCircle2, Loader2, Plus, ShoppingBasket, Trash2 } from "lucide-react";
+import { CheckCircle2, Loader2, Plus, Trash2 } from "lucide-react";
+import { SiteFooter, SiteHeader } from "@/components/chrome";
 import { Field } from "@/components/Field";
-import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { QuickParse } from "@/components/QuickParse";
 import { useUnitLabel } from "@/components/UnitText";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { LANGUAGES, fmt, hasSavedLang, useI18n, type LangCode } from "@/i18n";
 import {
   ApiError, getGuestParchi, getPublicShop, parsePublic, parsedToLine, submitGuestParchi, type ParsedLine,
   type BaseUnit, type GuestLine, type GuestLineInput, type GuestParchiView, type PublicItem, type PublicShop,
 } from "@/lib/api";
+import { alertClass, selectClass } from "@/lib/controls";
 import { errorText } from "@/lib/errors";
 import { UNITS_FOR_BASE, formatPaise, formatQty, formatRupees, lineTotalPaise, toMilli, toPaise, typeForUnit } from "@/lib/money";
 
@@ -116,124 +116,118 @@ export function CustomerParchi({ slug }: { slug: string }) {
 
   return (
     <div className="flex min-h-svh flex-col">
-      <header className="border-b bg-card">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <ShoppingBasket className="size-6 shrink-0 text-primary" aria-hidden />
-            <span className="truncate text-lg font-bold tracking-tight">{shop ? shop.shopName : t.brand}</span>
-          </div>
-          <LanguageSwitcher />
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 py-8">
-        {loadError && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{loadError}</p>}
+      <SiteHeader />
+      <main id="content" className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-4 py-8 sm:px-6 sm:py-12">
+        {loadError && <p role="alert" className={alertClass}>{loadError}</p>}
         {!shop && !loadError && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{t.commonLoading}</p>}
+
+        {shop && (
+          <header className="rise">
+            <p className="kicker">{t.pubTitle}</p>
+            <h1 className="mt-2 text-4xl font-extrabold tracking-[-0.04em] sm:text-5xl">{shop.shopName}</h1>
+            {shop.address && <p className="mt-2 text-muted-foreground">{shop.address}</p>}
+          </header>
+        )}
 
         {shop && submitted && <SubmittedView view={submitted.view} warnings={submitted.warnings} />}
 
         {shop && !submitted && (
           <>
-            <section>
-              <h1 className="text-2xl font-bold tracking-tight">{t.pubTitle}</h1>
-              {shop.address && <p className="mt-1 text-sm text-muted-foreground">{shop.address}</p>}
+            <section className="space-y-4">
+              <div>
+                <span className="text-4xl font-extrabold tracking-[-0.04em] text-primary">01</span>
+                <h2 className="mt-1 text-2xl font-extrabold tracking-[-0.03em]">{t.pubTodayRates}</h2>
+              </div>
+              {shop.items.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t.commonEmpty}</p>
+              ) : (
+                <ul className="grid gap-3">
+                  {shop.items.map((it) => <ItemRow key={it.id} item={it} onAdd={addItem} />)}
+                </ul>
+              )}
             </section>
 
-            <Card>
-              <CardHeader><CardTitle>{t.pubTodayRates}</CardTitle></CardHeader>
-              <CardContent>
-                {shop.items.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{t.commonEmpty}</p>
-                ) : (
-                  <ul className="divide-y rounded-md border">
-                    {shop.items.map((it) => <ItemRow key={it.id} item={it} onAdd={addItem} />)}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-
-            <QuickParse
-              parse={(text) => parsePublic(slug, text)}
-              onAdd={(ps) => setLines((ls) => [...ls, ...ps.slice(0, Math.max(0, 50 - ls.length)).map((p) => ({
-                key: nextKey++, item: null, text: p.canonicalName ?? p.rawLineText,
-                qty: String(p.requestedQty), unit: (p.requestedUnit === "INR" ? "PCS" : p.requestedUnit) as BaseUnit, parsed: p,
-              }))])}
-            />
-
-            <Card>
-              <CardHeader><CardTitle className="text-base">{t.pubCustomNote}</CardTitle><CardDescription>{t.unmHelp}</CardDescription></CardHeader>
-              <CardContent className="flex flex-wrap items-end gap-2">
-                <div className="min-w-40 flex-1">
-                  <label htmlFor="note" className="text-sm font-medium">{t.commonItem}</label>
-                  <Input id="note" value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} />
+            <section className="space-y-4">
+              <span className="text-4xl font-extrabold tracking-[-0.04em] text-primary">02</span>
+              <QuickParse
+                parse={(text) => parsePublic(slug, text)}
+                onAdd={(ps) => setLines((ls) => [...ls, ...ps.slice(0, Math.max(0, 50 - ls.length)).map((p) => ({
+                  key: nextKey++, item: null, text: p.canonicalName ?? p.rawLineText,
+                  qty: String(p.requestedQty), unit: (p.requestedUnit === "INR" ? "PCS" : p.requestedUnit) as BaseUnit, parsed: p,
+                }))])}
+              />
+              <section className="panel p-5 sm:p-6">
+                <h3 className="text-base font-extrabold tracking-[-0.03em]">{t.pubCustomNote}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{t.unmHelp}</p>
+                <div className="mt-4 flex flex-wrap items-end gap-2">
+                  <div className="min-w-40 flex-1">
+                    <label htmlFor="note" className="text-sm font-semibold">{t.commonItem}</label>
+                    <Input id="note" value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} />
+                  </div>
+                  <div className="w-28">
+                    <label htmlFor="noteQty" className="text-sm font-semibold">{t.commonQty}</label>
+                    <Input id="noteQty" inputMode="decimal" value={noteQty} maxLength={9} onChange={(e) => setNoteQty(e.target.value)} />
+                  </div>
+                  <Button type="button" variant="outline" onClick={addNote}><Plus aria-hidden />{t.pubAdd}</Button>
                 </div>
-                <div className="w-24">
-                  <label htmlFor="noteQty" className="text-sm font-medium">{t.commonQty}</label>
-                  <Input id="noteQty" inputMode="decimal" value={noteQty} maxLength={9} onChange={(e) => setNoteQty(e.target.value)} />
-                </div>
-                <Button type="button" variant="outline" onClick={addNote}><Plus aria-hidden />{t.pubAdd}</Button>
-              </CardContent>
-            </Card>
+              </section>
+            </section>
 
             <form onSubmit={onSubmit} noValidate className="space-y-4">
-              <Card>
-                <CardHeader>
-                  <CardTitle>{t.pubYourParchi}</CardTitle>
-                  <CardDescription>{fmt(t.estItemsCount, { n: lines.length })}</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {lines.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t.estNoItems}</p>
-                  ) : (
-                    <ul className="divide-y rounded-md border">
-                      {lines.map((l, idx) => {
-                        const p = totals.per[idx];
-                        return (
-                          <li key={l.key} className="flex items-center justify-between gap-3 p-3 text-sm">
-                            <div className="min-w-0">
-                              <p className="truncate font-medium">{l.text}</p>
-                              <p className="text-muted-foreground">{l.parsed?.requestedType === "AMOUNT_INR" ? formatRupees(l.parsed.requestedQty) : `${formatQty(Number(toMilli(l.qty) ?? 0n) / 1000)} ${unitLabel(l.unit)}`}</p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              {p !== null && p !== undefined ? <span>{formatPaise(p)}</span> : <Badge variant="outline">{t.unmQuoteLater}</Badge>}
-                              <Button type="button" variant="ghost" size="icon" aria-label={t.estRemoveLine}
-                                onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
-                                <Trash2 aria-hidden />
-                              </Button>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                  <div className="flex items-center justify-between border-t pt-3">
-                    <span className="font-semibold">{t.estTotal}</span>
-                    <span className="text-lg font-bold">{formatPaise(totals.sum)}</span>
-                  </div>
-                  {totals.unpriced > 0 && <p className="text-xs text-muted-foreground">{t.unmHelp}</p>}
-                  <p className="text-xs text-muted-foreground">{t.estLooseNote}</p>
-                </CardContent>
-              </Card>
+              <div>
+                <span className="text-4xl font-extrabold tracking-[-0.04em] text-primary">03</span>
+                <h2 className="mt-1 text-2xl font-extrabold tracking-[-0.03em]">{t.pubYourParchi}</h2>
+              </div>
+              <div className="receipt p-5 sm:p-6">
+                <p className="text-sm text-muted-foreground">{fmt(t.estItemsCount, { n: lines.length })}</p>
+                {lines.length === 0 ? (
+                  <p className="mt-3 text-sm text-muted-foreground">{t.estNoItems}</p>
+                ) : (
+                  <ul className="mt-3 space-y-2">
+                    {lines.map((l, idx) => {
+                      const p = totals.per[idx];
+                      return (
+                        <li key={l.key} className="flex items-center justify-between gap-3 rounded-2xl border border-[#e4d7ae] bg-white/70 p-3 text-sm">
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold">{l.text}</p>
+                            <p className="text-muted-foreground">{l.parsed?.requestedType === "AMOUNT_INR" ? formatRupees(l.parsed.requestedQty) : `${formatQty(Number(toMilli(l.qty) ?? 0n) / 1000)} ${unitLabel(l.unit)}`}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {p !== null && p !== undefined ? <span className="font-bold tabular-nums">{formatPaise(p)}</span> : <Badge variant="check">{t.unmQuoteLater}</Badge>}
+                            <Button type="button" variant="ghost" size="icon" aria-label={t.estRemoveLine}
+                              onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
+                              <Trash2 aria-hidden />
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <div className="receipt-rule mt-4 flex items-center justify-between pt-3">
+                  <span className="font-extrabold">{t.estTotal}</span>
+                  <span className="text-xl font-extrabold tabular-nums">{formatPaise(totals.sum)}</span>
+                </div>
+                {totals.unpriced > 0 && <p className="mt-2 text-xs text-muted-foreground">{t.unmHelp}</p>}
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{t.estLooseNote}</p>
+              </div>
 
-              <Card>
-                <CardContent className="space-y-4 pt-6">
+              <section className="panel p-5 sm:p-6">
+                <div className="space-y-4">
                   <Field label={t.pubCustomerName} name="customerName" required maxLength={80} autoComplete="name" />
                   <Field label={t.pubCustomerPhone} name="customerPhone" type="tel" inputMode="numeric" optional maxLength={20} autoComplete="tel-national" />
-                  {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+                  {error && <p role="alert" className={alertClass}>{error}</p>}
                   <Button type="submit" className="w-full" disabled={busy || lines.length === 0}>
                     {busy && <Loader2 className="animate-spin" aria-hidden />}{t.pubSubmit}
                   </Button>
-                </CardContent>
-              </Card>
+                </div>
+              </section>
             </form>
           </>
         )}
         <p className="text-center text-xs text-muted-foreground">{t.disclaimerNotGst}</p>
       </main>
-
-      <footer className="border-t bg-card">
-        <p className="mx-auto max-w-3xl px-4 py-3 text-center text-xs text-muted-foreground">{t.brand} · {t.creatorFooter}</p>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
@@ -246,26 +240,27 @@ function ItemRow({ item, onAdd }: { item: PublicItem; onAdd: (item: PublicItem, 
   const options = UNITS_FOR_BASE[item.baseUnit];
   const valid = item.inStock && toMilli(qty) !== null;
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 p-3">
-      <div className="min-w-0">
-        <p className="truncate font-medium">{item.canonicalName}</p>
-        <p className="text-sm text-muted-foreground">{formatRupees(item.ratePerBaseUnit)} / {unitLabel(item.baseUnit)}</p>
+    <li className="panel p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{item.canonicalName}</p>
+          <p className="text-sm text-muted-foreground">{formatRupees(item.ratePerBaseUnit)} / {unitLabel(item.baseUnit)}</p>
+        </div>
+        {!item.inStock && <Badge variant="stop">{t.statusOutOfStock}</Badge>}
       </div>
-      {item.inStock ? (
-        <div className="flex items-center gap-2">
-          <Input aria-label={t.commonQty} className="w-20" inputMode="decimal" placeholder="0.5" maxLength={9} value={qty} onChange={(e) => setQty(e.target.value)} />
+      {item.inStock && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Input aria-label={t.commonQty} className="h-11 w-24" inputMode="decimal" placeholder="0.5" maxLength={9} value={qty} onChange={(e) => setQty(e.target.value)} />
           {options.length > 1 ? (
             <select aria-label={t.rateUnit} value={unit} onChange={(e) => setUnit(e.target.value as BaseUnit)}
-              className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+              className={`${selectClass} h-11 w-auto`}>
               {options.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
             </select>
-          ) : <span className="text-sm">{unitLabel(unit)}</span>}
-          <Button type="button" size="sm" disabled={!valid} onClick={() => { onAdd(item, qty, unit); setQty(""); }}>
+          ) : <span className="text-sm font-semibold">{unitLabel(unit)}</span>}
+          <Button type="button" size="sm" className="h-11" disabled={!valid} onClick={() => { onAdd(item, qty, unit); setQty(""); }}>
             <Plus aria-hidden />{t.pubAdd}
           </Button>
         </div>
-      ) : (
-        <Badge variant="secondary">{t.statusOutOfStock}</Badge>
       )}
     </li>
   );
@@ -275,30 +270,31 @@ function SubmittedView({ view, warnings }: { view: GuestParchiView; warnings: st
   const { t } = useI18n();
   const unitLabel = useUnitLabel();
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2"><CheckCircle2 className="size-5 text-primary" aria-hidden />{t.pubSent}</CardTitle>
-        <CardDescription>#{view.parchiId} · {view.customerName}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <ul className="divide-y rounded-md border">
-          {view.lines.map((l: GuestLine) => (
-            <li key={l.id} className="flex items-center justify-between gap-3 p-3 text-sm">
-              <div className="min-w-0">
-                <p className="truncate font-medium">{l.canonicalName ?? l.rawLineText}</p>
-                <p className="text-muted-foreground">{formatQty(l.requestedQty)} {unitLabel(l.requestedUnit)}</p>
-              </div>
-              {l.estimatedLineTotal !== null ? <span>{formatRupees(l.estimatedLineTotal)}</span> : <Badge variant="outline">{t.unmQuoteLater}</Badge>}
-            </li>
-          ))}
-        </ul>
-        <div className="flex items-center justify-between border-t pt-3">
-          <span className="font-semibold">{t.estTotal}</span>
-          <span className="text-lg font-bold">{formatRupees(view.estimatedTotal)}</span>
+    <section className="receipt p-5 sm:p-6">
+      <div className="flex items-start gap-3">
+        <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-ok-fg" aria-hidden />
+        <div>
+          <h2 className="text-xl font-extrabold tracking-[-0.03em]">{t.pubSent}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">#{view.parchiId} · {view.customerName}</p>
         </div>
-        {warnings.length > 0 && <p className="text-xs text-muted-foreground">{t.unmHelp}</p>}
-        <p className="rounded-md bg-muted px-3 py-2 text-sm">{t.pubKeepOpen}</p>
-      </CardContent>
-    </Card>
+      </div>
+      <ul className="mt-4 space-y-2">
+        {view.lines.map((l: GuestLine) => (
+          <li key={l.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#e4d7ae] bg-white/70 p-3 text-sm">
+            <div className="min-w-0">
+              <p className="truncate font-semibold">{l.canonicalName ?? l.rawLineText}</p>
+              <p className="text-muted-foreground">{formatQty(l.requestedQty)} {unitLabel(l.requestedUnit)}</p>
+            </div>
+            {l.estimatedLineTotal !== null ? <span className="font-bold tabular-nums">{formatRupees(l.estimatedLineTotal)}</span> : <Badge variant="check">{t.unmQuoteLater}</Badge>}
+          </li>
+        ))}
+      </ul>
+      <div className="receipt-rule mt-4 flex items-center justify-between pt-3">
+        <span className="font-extrabold">{t.estTotal}</span>
+        <span className="text-xl font-extrabold tabular-nums">{formatRupees(view.estimatedTotal)}</span>
+      </div>
+      {warnings.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{t.unmHelp}</p>}
+      <p className="mt-3 rounded-xl bg-white/70 px-3 py-2 text-sm leading-relaxed">{t.pubKeepOpen}</p>
+    </section>
   );
 }
