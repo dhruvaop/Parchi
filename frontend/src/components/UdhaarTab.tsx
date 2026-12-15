@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Loader2, MessageCircle } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
 import { Field } from "@/components/Field";
-import { toneForStatus } from "@/components/status";
+import { toneOf } from "@/components/status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,14 +69,14 @@ export function UdhaarTab() {
             : ledger.customers.length === 0 ? <p className="text-sm text-muted-foreground">{t.udhaarNoHistory}</p> : (
               <ul className="space-y-3">
                 {ledger.customers.map((c) => (
-                  <li key={c.customerRef} className="rounded-2xl border border-[#e4d7ae] bg-white/75 p-3 text-sm">
+                  <li key={c.customerRef} className="rounded-2xl border border-receipt-edge bg-white/75 p-3 text-sm">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="truncate font-semibold">{c.customerName ?? c.customerRef}</p>
                         <p className="text-xs text-muted-foreground">{c.customerPhone ?? ""} · {c.customerRef}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
-                        <Badge variant={toneForStatus(c.status)}>{c.status === "SETTLED" ? t.statusPaid : c.status === "PARTIAL" ? t.statusPartialPaid : t.statusUnpaid}</Badge>
+                        <Badge variant={toneOf(c.status)}>{c.status === "SETTLED" ? t.statusPaid : c.status === "PARTIAL" ? t.statusPartialPaid : t.statusUnpaid}</Badge>
                         <span className="font-extrabold tabular-nums">{formatRupees(c.balance)}</span>
                       </div>
                     </div>

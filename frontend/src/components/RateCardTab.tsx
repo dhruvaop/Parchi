@@ -10,7 +10,7 @@ import {
   ApiError, createRateItem, deleteRateItem, listRateCard, updateRateItem,
   type BaseUnit, type RateItem, type RateItemInput,
 } from "@/lib/api";
-import { alertClass, selectClass } from "@/lib/controls";
+import { alertClass, focusRing, selectClass } from "@/lib/controls";
 import { errorText } from "@/lib/errors";
 import { formatRupees } from "@/lib/money";
 
@@ -93,7 +93,7 @@ export function RateCardTab() {
           <input
             type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.rateSearch}
             aria-label={t.rateSearch} maxLength={80}
-            className="h-12 min-w-40 flex-1 rounded-xl border border-input bg-white px-3 text-base focus-visible:outline-none"
+            className={`h-12 min-w-40 flex-1 rounded-xl border border-input bg-white px-3 text-base placeholder:text-placeholder ${focusRing}`}
           />
           <label className="inline-flex min-h-11 items-center gap-2 text-sm font-medium">
             <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />

@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import type { ParseResponse, ParsedLine } from "@/lib/api";
-import { alertClass } from "@/lib/controls";
+import { alertClass, focusRing } from "@/lib/controls";
 import { errorText } from "@/lib/errors";
 import { formatQty, formatRupees } from "@/lib/money";
 
@@ -42,7 +42,7 @@ export function QuickParse({ parse, onAdd, actionLabel }: {
       <textarea
         value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} rows={4} placeholder={t.shortPlaceholder}
         aria-label={t.shortTitle}
-        className="mt-4 w-full rounded-xl border border-input bg-white px-3 py-3 text-base leading-relaxed focus-visible:outline-none"
+        className={`mt-4 w-full rounded-xl border border-input bg-white px-3 py-3 text-base leading-relaxed placeholder:text-placeholder ${focusRing}`}
       />
       <div className="mt-3 flex flex-wrap gap-2">
         <Button type="button" onClick={() => void run()} disabled={busy || !text.trim()}>
@@ -85,6 +85,6 @@ export function QuickParse({ parse, onAdd, actionLabel }: {
           </div>
         </div>
       )}
-      </section>
+    </section>
   );
 }
