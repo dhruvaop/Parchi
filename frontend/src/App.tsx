@@ -2,7 +2,6 @@ import { Component, lazy, Suspense, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthContext";
 import { AuthScreen } from "@/components/AuthScreen";
 import { SiteFooter, SiteHeader, Wordmark } from "@/components/chrome";
-import { HealthCheck } from "@/components/HealthCheck";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
@@ -113,7 +112,7 @@ function Landing() {
         </ol>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 pb-6 sm:px-6">
+      <section className="mx-auto max-w-6xl px-4 pb-14 sm:px-6 sm:pb-16">
         <div className="ink-panel grid items-center gap-8 p-6 sm:p-10 lg:grid-cols-[1fr_minmax(280px,380px)]">
           <div>
             <p className="kicker text-[#d5daf5]">{t.receiptEyebrow}</p>
@@ -127,10 +126,6 @@ function Landing() {
           </div>
           <SampleReceipt />
         </div>
-      </section>
-
-      <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <HealthCheck />
       </section>
     </>
   );
