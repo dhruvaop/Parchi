@@ -10,6 +10,7 @@ import com.parchiflow.security.AuthUser;
 import com.parchiflow.web.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.Normalizer;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -79,12 +80,15 @@ public class RateCardService {
         sql.append(" ORDER BY canonical_name");
         List<RateCardItemDto> items = jdbc.query(sql.toString(), MAPPER_ROW, args.toArray());
         if (q != null && !q.isBlank()) { // in-memory filter: no LIKE / no SQL built from user text
-            String needle = q.trim().toLowerCase(Locale.ROOT);
-            if (needle.length() > 80) {
+            if (q.trim().length() > 80) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "q: too long");
             }
-            items = items.stream().filter(it -> it.canonicalName().toLowerCase(Locale.ROOT).contains(needle)
-                    || it.aliases().stream().anyMatch(al -> al.toLowerCase(Locale.ROOT).contains(needle))).toList();
+            // NFC + ZWJ/ZWNJ stripped on both sides, so an NFC query matches an alias stored as NFD.
+            String needle = fold(q);
+            if (!needle.isEmpty()) {
+                items = items.stream().filter(it -> fold(it.canonicalName()).contains(needle)
+                        || it.aliases().stream().anyMatch(al -> fold(al).contains(needle))).toList();
+            }
         }
         return items;
     }
@@ -212,8 +216,8 @@ public class RateCardService {
         List<String> clean = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (String a : aliases) {
-            String t = a.trim();
-            if (!t.isEmpty() && seen.add(t.toLowerCase(Locale.ROOT))) {
+            String t = storedAlias(a);
+            if (!t.isEmpty() && seen.add(fold(t))) {
                 clean.add(t);
             }
         }
@@ -226,5 +230,17 @@ public class RateCardService {
         } catch (JsonProcessingException e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "aliases: invalid");
         }
+    }
+
+    /** Display form stored on write: NFC, with ZWJ and ZWNJ removed. Case is kept. */
+    static String storedAlias(String raw) {
+        if (raw == null) return "";
+        String stripped = raw.replace("\u200C", "").replace("\u200D", "").trim();
+        return Normalizer.normalize(stripped, Normalizer.Form.NFC);
+    }
+
+    /** Comparison form: the stored form, lowercased. */
+    static String fold(String raw) {
+        return storedAlias(raw).toLowerCase(Locale.ROOT);
     }
 }
