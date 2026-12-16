@@ -99,7 +99,7 @@ jobs:
   render:
     name: Deploy API (Render)
     needs: [gate]
-    if: needs.gate.outputs.proceed == 'true'
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.proceed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -140,8 +140,8 @@ jobs:
 
   vercel:
     name: Deploy frontend (Vercel)
-    needs: [gate]
-    if: needs.gate.outputs.proceed == 'true'
+    needs: [gate, render]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.proceed == 'true' && needs.render.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
