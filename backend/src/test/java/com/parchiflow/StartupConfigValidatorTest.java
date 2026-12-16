@@ -22,7 +22,7 @@ class StartupConfigValidatorTest {
         return new ApplicationContextRunner()
                 .withUserConfiguration(Cfg.class)
                 .withPropertyValues("app.jwt.secret=" + secret, "app.jwt.access-ttl-minutes=15",
-                        "app.cors.allowed-origin=" + origin, "app.ai.enabled=false", "app.swagger.enabled=false");
+                        "app.cors.allowed-origin=" + origin, "app.swagger.enabled=false");
     }
 
     @Test

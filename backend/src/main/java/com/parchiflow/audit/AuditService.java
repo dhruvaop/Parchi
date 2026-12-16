@@ -24,8 +24,8 @@ public class AuditService {
     public static final String PARCHI_RECONCILED = "PARCHI_RECONCILED";
     public static final String PARCHI_FINALIZED = "PARCHI_FINALIZED";
     public static final String PARCHI_DELETED = "PARCHI_DELETED";
-    public static final String UDHAAR_DEBIT = "UDHAAR_DEBIT";
-    public static final String UDHAAR_SETTLED = "UDHAAR_SETTLED";
+    public static final String PARCHI_CANCELLED = "PARCHI_CANCELLED";
+    public static final String SHOP_UPI_CHANGED = "SHOP_UPI_CHANGED";
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();

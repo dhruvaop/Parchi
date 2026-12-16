@@ -20,7 +20,7 @@ class JwtServiceTest {
 
     static final String SECRET = "unit-test-throwaway-key-0123456789-abcdefghijklmnop";
     static final SecretKey KEY = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
-    final JwtService jwt = new JwtService(new AppProperties(new AppProperties.Jwt(SECRET, 15), null, null, null, null));
+    final JwtService jwt = new JwtService(new AppProperties(new AppProperties.Jwt(SECRET, 15), null, null, null));
 
     private JwtBuilder base() {
         return Jwts.builder().subject("42").claim("role", "SHOPKEEPER");
@@ -54,7 +54,7 @@ class JwtServiceTest {
         // A real 48-byte base64 secret (64 chars) is long enough to sign HS384/HS512 too: only HS256 may be accepted.
         String longSecret = "unit-test-throwaway-key-0123456789-abcdefghijklmnopqrstuvwxyz-0123456789";
         SecretKey longKey = Keys.hmacShaKeyFor(longSecret.getBytes(StandardCharsets.UTF_8));
-        JwtService strict = new JwtService(new AppProperties(new AppProperties.Jwt(longSecret, 15), null, null, null, null));
+        JwtService strict = new JwtService(new AppProperties(new AppProperties.Jwt(longSecret, 15), null, null, null));
         String hs512 = base().expiration(inOneMinute()).signWith(longKey, Jwts.SIG.HS512).compact();
         String hs384 = base().expiration(inOneMinute()).signWith(longKey, Jwts.SIG.HS384).compact();
         String hs256 = base().expiration(inOneMinute()).signWith(longKey, Jwts.SIG.HS256).compact();

@@ -16,12 +16,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Rate limits (TCP peer address only: X-Forwarded-For is client-controlled and NOT trusted):
- *  - POST /api/auth/register, /api/auth/login: per IP per endpoint.
+ *  - POST /api/auth/register, /api/auth/login, customer register/login, and /api/auth/refresh: per IP per endpoint.
  *  - POST /api/public/shops/{slug}/parchis: per IP and per shop.
  */
 public class RateLimitFilter extends OncePerRequestFilter {
 
-    private static final Set<String> AUTH = Set.of("/api/auth/register", "/api/auth/login");
+    private static final Set<String> AUTH = Set.of(
+            "/api/auth/register", "/api/auth/login", "/api/auth/refresh",
+            "/api/auth/customer/register", "/api/auth/customer/login");
     private static final Pattern PUBLIC_PARCHI = Pattern.compile("^/api/public/shops/([A-Za-z0-9-]{1,60})/parchis(/parse)?$");
 
     private final RateLimiter limiter;

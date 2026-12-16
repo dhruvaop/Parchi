@@ -42,7 +42,7 @@ public class PublicService {
     // Dummy so a missing parchi costs the same compare as a real one.
     private static final String DUMMY_HASH = "0".repeat(64);
 
-    private record ShopRow(long id, String slug, String name, String whatsapp, String address, String roundOff, String lang) {}
+    private record ShopRow(long id, String slug, String name, String whatsapp, String address, String roundOff, String lang, String upiId) {}
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
@@ -60,7 +60,7 @@ public class PublicService {
                 RateCardService.MAPPER_ROW, s.id()).stream()
                 .map(i -> new PublicItem(i.id(), i.canonicalName(), i.aliases(), i.baseUnit(), i.ratePerBaseUnit(), i.isLoose(), i.inStock()))
                 .toList();
-        return new PublicShop(s.slug(), s.name(), s.whatsapp() == null ? null : "91" + s.whatsapp(), s.address(), s.roundOff(), s.lang(), items);
+        return new PublicShop(s.slug(), s.name(), s.whatsapp() == null ? null : "91" + s.whatsapp(), s.address(), s.upiId(), s.roundOff(), s.lang(), items);
     }
 
     public long shopId(String slug) {
@@ -72,9 +72,9 @@ public class PublicService {
         if (!Slugs.VALID.matcher(norm).matches()) {
             throw shopNotFound();
         }
-        List<ShopRow> rows = jdbc.query("SELECT id, shop_slug, shop_name, whatsapp_number, address, round_off_mode, default_language FROM shops WHERE shop_slug = ?",
+        List<ShopRow> rows = jdbc.query("SELECT id, shop_slug, shop_name, whatsapp_number, address, round_off_mode, default_language, upi_id FROM shops WHERE shop_slug = ?",
                 (rs, i) -> new ShopRow(rs.getLong("id"), rs.getString("shop_slug"), rs.getString("shop_name"), rs.getString("whatsapp_number"),
-                        rs.getString("address"), rs.getString("round_off_mode"), rs.getString("default_language")), norm);
+                        rs.getString("address"), rs.getString("round_off_mode"), rs.getString("default_language"), rs.getString("upi_id")), norm);
         if (rows.isEmpty()) {
             throw shopNotFound();
         }
@@ -88,20 +88,20 @@ public class PublicService {
     // ------------------------------------------------------------------ submit
 
     @Transactional
-    public GuestParchiCreated submit(String slug, CreateGuestParchiRequest r, String ip) {
-        return create(findShop(slug), r, ip, true);
+    public GuestParchiCreated submit(String slug, CreateGuestParchiRequest r, String ip, Long customerUserId) {
+        return create(findShop(slug), r, ip, true, customerUserId);
     }
 
     /** Shopkeeper walk-in / quick-bill parchi: origin SHOP, no guest token. */
     @Transactional
     public GuestParchiCreated submitForShop(long shopId, CreateGuestParchiRequest r, String ip) {
-        ShopRow shop = jdbc.queryForObject("SELECT id, shop_slug, shop_name, whatsapp_number, address, round_off_mode, default_language FROM shops WHERE id = ?",
+        ShopRow shop = jdbc.queryForObject("SELECT id, shop_slug, shop_name, whatsapp_number, address, round_off_mode, default_language, upi_id FROM shops WHERE id = ?",
                 (rs, i) -> new ShopRow(rs.getLong("id"), rs.getString("shop_slug"), rs.getString("shop_name"), rs.getString("whatsapp_number"),
-                        rs.getString("address"), rs.getString("round_off_mode"), rs.getString("default_language")), shopId);
-        return create(shop, r, ip, false);
+                        rs.getString("address"), rs.getString("round_off_mode"), rs.getString("default_language"), rs.getString("upi_id")), shopId);
+        return create(shop, r, ip, false, null);
     }
 
-    private GuestParchiCreated create(ShopRow shop, CreateGuestParchiRequest r, String ip, boolean guest) {
+    private GuestParchiCreated create(ShopRow shop, CreateGuestParchiRequest r, String ip, boolean guest, Long customerUserId) {
         String phone = Identifiers.phoneOrNull(r.customerPhone(), "customerPhone");
         String name = r.customerName().trim();
         if (name.isEmpty()) {
@@ -122,11 +122,15 @@ public class PublicService {
         jdbc.query("SELECT " + RateCardService.COLS + " FROM rate_card_items WHERE shop_id = ? AND active = TRUE",
                 RateCardService.MAPPER_ROW, shop.id()).forEach(i -> items.put(i.id(), i));
 
+        List<GuestLineRequest> submitted = r.submittedLines();
+        if (submitted.isEmpty() || submitted.size() > 50) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "lines: provide 1 to 50 lines");
+        }
         List<Priced> priced = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         BigDecimal subtotal = BigDecimal.ZERO;
         boolean anyMissing = false;
-        for (GuestLineRequest l : r.lines()) {
+        for (GuestLineRequest l : submitted) {
             Priced p = price(l, items);
             priced.add(p);
             if (p.total != null) {
@@ -147,13 +151,6 @@ public class PublicService {
         subtotal = Pricing.money(subtotal);
 
         String contentHash = contentHash(shop.id(), phone, priced);
-        Integer dupes = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM parchi_orders WHERE shop_id = ? AND content_hash = ? AND created_at > ? AND deleted_at IS NULL",
-                Integer.class, shop.id(), contentHash, OffsetDateTime.now().minusMinutes(15));
-        boolean duplicate = dupes != null && dupes > 0;
-        if (duplicate) {
-            warnings.add("A very similar parchi was sent in the last 15 minutes");
-        }
 
         String token = null;
         String tokenHash = null;
@@ -165,22 +162,23 @@ public class PublicService {
         }
 
         String status = anyMissing ? "DRAFT" : "ESTIMATED";
+        Long linked = guest ? customerUserId : null;
         long orderId = insertReturningId(
-                "INSERT INTO parchi_orders (shop_id, customer_name, customer_phone, raw_parchi_text, content_hash, guest_token_hash, "
-                        + "origin, status, payment_status, estimated_subtotal, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'UNPAID', ?, 0)",
-                shop.id(), name, phone, rawText, contentHash, tokenHash, guest ? "PUBLIC" : "SHOP", status, subtotal);
+                "INSERT INTO parchi_orders (shop_id, customer_user_id, customer_name, customer_phone, raw_parchi_text, content_hash, guest_token_hash, "
+                        + "origin, status, payment_status, estimated_subtotal, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'UNPAID', ?, 0)",
+                shop.id(), linked, name, phone, rawText, contentHash, tokenHash, guest ? "PUBLIC" : "SHOP", status, subtotal);
 
         List<Long> lineIds = insertLines(orderId, priced);
         List<GuestLine> out = new ArrayList<>();
         for (int i = 0; i < priced.size(); i++) {
             Priced p = priced.get(i);
-            out.add(new GuestLine(lineIds.get(i), p.itemId, p.canonicalName, p.raw, p.type, p.qty, p.unit, p.snapshot, p.total, p.lineStatus));
+            out.add(new GuestLine(lineIds.get(i), p.itemId, p.canonicalName, p.raw, p.type, p.qty, p.unit, p.snapshot, p.total, p.lineStatus, null, null));
         }
         OffsetDateTime createdAt = jdbc.queryForObject("SELECT created_at FROM parchi_orders WHERE id = ?", OffsetDateTime.class, orderId);
 
         audit.log(AuditService.PARCHI_SUBMITTED, null, shop.id(), ip, Map.of("parchiId", orderId, "lines", priced.size(), "status", status,
                 "origin", guest ? "PUBLIC" : "SHOP"));
-        return new GuestParchiCreated(orderId, orderId, token, status, subtotal, subtotal, duplicate, warnings, out, createdAt);
+        return new GuestParchiCreated(orderId, orderId, token, status, subtotal, subtotal, warnings, out, createdAt);
     }
 
     private record Priced(Long itemId, String canonicalName, String raw, String type, BigDecimal qty, String unit,
@@ -193,16 +191,24 @@ public class PublicService {
 
     private Priced price(GuestLineRequest l, Map<Long, RateCardItemDto> items) {
         String type = l.requestedType().trim().toUpperCase(Locale.ROOT);
-        String unit = l.requestedUnit().trim().toUpperCase(Locale.ROOT);
         if (!Pricing.TYPES.contains(type)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "lines.requestedType: must be WEIGHT, VOLUME, COUNT or AMOUNT_INR");
+        }
+        if (l.quantity() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "lines.requestedQty: required");
+        }
+        BigDecimal qty = Pricing.qty(l.quantity());
+        String raw = l.rawLineText() == null || l.rawLineText().isBlank() ? null : l.rawLineText().trim();
+        RateCardItemDto item = l.rateCardItemId() == null ? null : items.get(l.rateCardItemId());
+        String unit = l.requestedUnit() == null || l.requestedUnit().isBlank()
+                ? (type.equals("AMOUNT_INR") ? "INR" : (item == null ? null : item.baseUnit()))
+                : l.requestedUnit().trim().toUpperCase(Locale.ROOT);
+        if (unit == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "lines.requestedUnit: required");
         }
         if (!Pricing.unitMatchesType(type, unit)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "lines.requestedUnit: " + unit + " is not valid for " + type);
         }
-        BigDecimal qty = Pricing.qty(l.requestedQty());
-        String raw = l.rawLineText() == null || l.rawLineText().isBlank() ? null : l.rawLineText().trim();
-        RateCardItemDto item = l.rateCardItemId() == null ? null : items.get(l.rateCardItemId());
 
         if (type.equals("AMOUNT_INR")) {
             BigDecimal amount = Pricing.money(qty);
@@ -235,12 +241,19 @@ public class PublicService {
     // ------------------------------------------------------------------ guest read
 
     /** Uniform 404 for unknown id, missing token and wrong token. Constant-time hash comparison. */
+    public GuestParchiView readInShop(String slug, long id, String token) {
+        GuestParchiView view = read(id, token);
+        String norm = slug == null ? "" : slug.toLowerCase(Locale.ROOT);
+        if (!view.shopSlug().equals(norm)) throw new ApiException(HttpStatus.NOT_FOUND, "Parchi not found");
+        return view;
+    }
+
     public GuestParchiView read(long id, String token) {
-        record Row(String hash, long shopId, String customerName, String status, String paymentStatus, BigDecimal est, BigDecimal fin, OffsetDateTime at) {}
+        record Row(String hash, long shopId, String customerName, String status, BigDecimal est, BigDecimal fin, OffsetDateTime at) {}
         RowMapper<Row> m = (rs, i) -> new Row(rs.getString("guest_token_hash"), rs.getLong("shop_id"), rs.getString("customer_name"),
-                rs.getString("status"), rs.getString("payment_status"), rs.getBigDecimal("estimated_subtotal"),
+                rs.getString("status"), rs.getBigDecimal("estimated_subtotal"),
                 rs.getBigDecimal("final_payable"), rs.getObject("created_at", OffsetDateTime.class));
-        List<Row> rows = jdbc.query("SELECT guest_token_hash, shop_id, customer_name, status, payment_status, estimated_subtotal, final_payable, created_at "
+        List<Row> rows = jdbc.query("SELECT guest_token_hash, shop_id, customer_name, status, estimated_subtotal, final_payable, created_at "
                 + "FROM parchi_orders WHERE id = ? AND deleted_at IS NULL", m, id);
         Row row = rows.isEmpty() ? null : rows.get(0);
 
@@ -250,17 +263,17 @@ public class PublicService {
         if (row == null || !ok || presented.isEmpty()) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Parchi not found");
         }
-        String[] shop = jdbc.queryForObject("SELECT shop_name, shop_slug FROM shops WHERE id = ?",
-                (rs, i) -> new String[] {rs.getString(1), rs.getString(2)}, row.shopId());
+        String[] shop = jdbc.queryForObject("SELECT shop_name, shop_slug, upi_id FROM shops WHERE id = ?",
+                (rs, i) -> new String[] {rs.getString(1), rs.getString(2), rs.getString(3)}, row.shopId());
         List<GuestLine> lines = jdbc.query(
                 "SELECT l.id, l.rate_card_item_id, i.canonical_name, l.raw_line_text, l.requested_type, l.requested_qty, l.requested_unit, "
-                        + "l.unit_rate_snapshot, l.estimated_line_total, l.line_status FROM parchi_lines l "
+                        + "l.unit_rate_snapshot, l.estimated_line_total, l.line_status, l.actual_qty, l.actual_line_total FROM parchi_lines l "
                         + "LEFT JOIN rate_card_items i ON i.id = l.rate_card_item_id WHERE l.parchi_order_id = ? ORDER BY l.id",
                 (rs, i) -> new GuestLine(rs.getLong("id"), (Long) rs.getObject("rate_card_item_id"), rs.getString("canonical_name"),
                         rs.getString("raw_line_text"), rs.getString("requested_type"), rs.getBigDecimal("requested_qty"),
                         rs.getString("requested_unit"), rs.getBigDecimal("unit_rate_snapshot"), rs.getBigDecimal("estimated_line_total"),
-                        rs.getString("line_status")), id);
-        return new GuestParchiView(id, shop[0], shop[1], row.customerName(), row.status(), row.paymentStatus(), row.est(), row.fin(), lines, row.at());
+                        rs.getString("line_status"), rs.getBigDecimal("actual_qty"), rs.getBigDecimal("actual_line_total")), id);
+        return new GuestParchiView(id, shop[0], shop[1], shop[2], row.customerName(), row.status(), row.est(), row.fin(), lines, row.at());
     }
 
     /**

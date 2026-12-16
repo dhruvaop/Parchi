@@ -20,6 +20,16 @@ function serverDetail(e: ApiError): string {
  * plain-text reason (e.g. "Parchi was modified concurrently", "Already settled", "Parchi not found") because those
  * statuses mean different things on different endpoints.
  */
+/** Auth forms stay in the selected language. Server English is not shown. */
+export function authError(e: unknown, t: Messages): string {
+  if (!(e instanceof ApiError)) return t.errGeneric;
+  if (e.status === 401) return t.errInvalidCreds;
+  if (e.status === 409) return t.errExists;
+  if (e.status === 429) return t.errTooMany;
+  if (e.status === 400 || e.status === 422) return t.errValidation;
+  return t.errGeneric;
+}
+
 export function errorText(e: unknown, t: Messages): string {
   if (!(e instanceof ApiError)) return t.errGeneric;
   switch (e.status) {

@@ -82,7 +82,7 @@ class ParchiDeleteIntegrationTest {
         again.put("customerName", "Other");
         again.put("customerPhone", "9876543210");
         JsonNode dup = body(send(post("/api/public/shops/" + slug(a) + "/parchis"), null, again).andExpect(status().isCreated()));
-        assertThat(dup.get("duplicateWarning").asBoolean()).isTrue();
+        assertThat(dup.has("duplicateWarning")).isFalse();
         long dupId = dup.get("parchiId").asLong();
 
         mvc.perform(get("/api/parchis").header("Authorization", TestData.bearer(a))).andExpect(status().isOk())
@@ -125,8 +125,8 @@ class ParchiDeleteIntegrationTest {
 
         // Hide the still-visible twin, then the same content no longer counts as a duplicate.
         mvc.perform(delete("/api/parchis/" + dupId).header("Authorization", TestData.bearer(a))).andExpect(status().isNoContent());
-        assertThat(body(send(post("/api/public/shops/" + slug(a) + "/parchis"), null, again).andExpect(status().isCreated()))
-                .get("duplicateWarning").asBoolean()).isFalse();
+        JsonNode third = body(send(post("/api/public/shops/" + slug(a) + "/parchis"), null, again).andExpect(status().isCreated()));
+        assertThat(third.has("duplicateWarning")).isFalse();
 
         mvc.perform(get("/api/parchis/" + keptId).header("Authorization", TestData.bearer(a))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.customerName").value("Keep Me"));
@@ -161,38 +161,23 @@ class ParchiDeleteIntegrationTest {
         long shopId = a.get("shop").get("id").asLong();
         JsonNode created = guest(a, "Ramu Udhaar", "9988776655");
         long id = created.get("parchiId").asLong();
-        send(put("/api/parchis/" + id + "/reconcile"), a, Map.of("version", 0, "finalize", true)).andExpect(status().isOk());
-        JsonNode debit = body(send(post("/api/udhaar"), a, Map.of("parchiOrderId", id, "amount", new BigDecimal("20.00"), "customerPhone", "9988776655"))
-                .andExpect(status().isCreated()));
-        long debitId = debit.get("id").asLong();
+        jdbc.update("INSERT INTO udhaar_records (shop_id, customer_ref, customer_name, customer_phone, parchi_order_id, entry_type, amount, balance_after, status) "
+                + "VALUES (?, 'cust_ramu', 'Ramu Udhaar', '9988776655', ?, 'DEBIT', 20.00, 20.00, 'OPEN')", shopId, id);
         List<Map<String, Object>> before = ledger(shopId);
 
         mvc.perform(delete("/api/parchis/" + id).header("Authorization", TestData.bearer(a))).andExpect(status().isNoContent());
 
         assertThat(ledger(shopId)).isEqualTo(before);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM udhaar_records WHERE shop_id = ?", Integer.class, shopId)).isEqualTo(before.size());
-        JsonNode ledger = body(send(get("/api/udhaar"), a, null));
-        assertThat(ledger.get("totalOutstanding").decimalValue()).isEqualByComparingTo("20.00");
-        assertThat(ledger.get("customers").get(0).get("customerName").asText()).isEqualTo("Ramu Udhaar");
+        send(get("/api/udhaar"), a, null).andExpect(status().isNotFound());
 
         String meta = jdbc.queryForObject("SELECT metadata_json FROM audit_logs WHERE shop_id = ? AND event_type = 'PARCHI_DELETED'", String.class, shopId);
         assertThat(meta).contains("\"udhaarKept\":true").doesNotContain("9988776655");
 
-        int rows = jdbc.queryForObject("SELECT COUNT(*) FROM udhaar_records WHERE shop_id = ?", Integer.class, shopId);
         send(post("/api/udhaar"), a, Map.of("parchiOrderId", id, "amount", new BigDecimal("5.00"))).andExpect(status().isNotFound());
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM udhaar_records WHERE shop_id = ?", Integer.class, shopId)).isEqualTo(rows);
-
-        JsonNode credit = body(send(patch("/api/udhaar/" + debitId + "/settle"), a, Map.of("amount", new BigDecimal("5.00"))).andExpect(status().isOk()));
-        assertThat(credit.get("entryType").asText()).isEqualTo("CREDIT");
-        assertThat(credit.get("balanceAfter").decimalValue()).isEqualByComparingTo("15.00");
-        Map<String, Object> original = jdbc.queryForMap("SELECT entry_type, amount, balance_after, status FROM udhaar_records WHERE id = ?", debitId);
-        assertThat(original.get("entry_type")).isEqualTo("DEBIT");
-        assertThat((BigDecimal) original.get("amount")).isEqualByComparingTo("20.00");
-        assertThat((BigDecimal) original.get("balance_after")).isEqualByComparingTo("20.00");
-        assertThat(original.get("status")).isEqualTo("OPEN");
+        assertThat(jdbc.queryForObject("SELECT balance_after FROM udhaar_records WHERE shop_id = ?", BigDecimal.class, shopId)).isEqualByComparingTo("20.00");
         assertThat(jdbc.queryForObject("SELECT CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END FROM parchi_orders WHERE id = ?", Integer.class, id)).isEqualTo(1);
         mvc.perform(get("/api/parchis").header("Authorization", TestData.bearer(a))).andExpect(jsonPath("$.length()").value(0));
-        assertThat(body(send(get("/api/udhaar"), a, null)).get("totalOutstanding").decimalValue()).isEqualByComparingTo("15.00");
     }
 
     private List<Map<String, Object>> ledger(long shopId) {

@@ -36,7 +36,7 @@ class ShopMeIntegrationTest {
         m.put("shopSlug", slug);
         m.put("whatsappPhone", "9876500000");
         m.put("address", "12 MG Road, Pune");
-        m.put("defaultLanguage", "hinglish");
+        m.put("defaultLanguage", "hi");
         return m;
     }
 
@@ -72,7 +72,7 @@ class ShopMeIntegrationTest {
                 .andExpect(jsonPath("$.shopSlug").value(slug))
                 .andExpect(jsonPath("$.whatsappPhone").value("9876500000"))
                 .andExpect(jsonPath("$.address").value("12 MG Road, Pune"))
-                .andExpect(jsonPath("$.defaultLanguage").value("hinglish"));
+                .andExpect(jsonPath("$.defaultLanguage").value("hi"));
         mvc.perform(get("/api/shop/me").header("Authorization", bearer(reg)))
                 .andExpect(jsonPath("$.shopName").value("Gupta Provision Store"));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE event_type = 'SHOP_UPDATED' AND shop_id = ?", Integer.class, shopId)).isEqualTo(1);

@@ -164,6 +164,14 @@ public class RateCardService {
 
     // ------------------------------------------------------------------ helpers
 
+    public List<RateCardDtos.RateHistoryEntry> history(AuthUser me, long id) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM rate_card_items WHERE id = ? AND shop_id = ?", Integer.class, id, me.shopId());
+        if (n == null || n == 0) throw notFound();
+        return jdbc.query("SELECT old_rate, new_rate, changed_at, reason FROM rate_history WHERE rate_card_item_id = ? ORDER BY id",
+                (rs, i) -> new RateCardDtos.RateHistoryEntry(rs.getBigDecimal("old_rate"), rs.getBigDecimal("new_rate"),
+                        rs.getObject("changed_at", java.time.OffsetDateTime.class), rs.getString("reason")), id);
+    }
+
     private static ApiException notFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "Rate card item not found");
     }

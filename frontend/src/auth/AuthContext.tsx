@@ -1,18 +1,21 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import { login as apiLogin, registerShopkeeper, type AuthResponse, type RegisterInput, type Shop, type User } from "@/lib/api";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  login as apiLogin, loginCustomer, logoutSession, refreshSession, registerCustomer, registerShopkeeper,
+  type RegisterInput, type Shop, type User,
+} from "@/lib/api";
 import { LANGUAGES, useI18n, type LangCode } from "@/i18n";
 
-/**
- * Session lives in React state ONLY. The JWT is never written to localStorage / sessionStorage / cookies / IndexedDB,
- * so a page reload signs the user out (by design for the MVP: 15-minute access token, no refresh token).
- */
-type Session = { token: string; user: User; shop: Shop };
+/** Access token lives in React state only. The refresh cookie is what survives a reload. */
+export type Session = { token: string; user: User; shop: Shop | null };
 
 type Ctx = {
+  ready: boolean;
   session: Session | null;
   login: (identifier: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
-  logout: () => void;
+  loginAsCustomer: (phone: string, password: string) => Promise<void>;
+  registerCustomerAccount: (input: { name: string; phone: string; password: string }) => Promise<void>;
+  logout: () => Promise<void>;
   setShop: (shop: Shop) => void;
 };
 
@@ -20,26 +23,53 @@ const AuthContext = createContext<Ctx | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
   const { setLang } = useI18n();
 
-  const accept = useCallback(
-    (r: AuthResponse) => {
-      setSession({ token: r.accessToken, user: r.user, shop: r.shop });
-      if (LANGUAGES.some((l) => l.code === r.shop.defaultLanguage)) setLang(r.shop.defaultLanguage as LangCode);
-    },
-    [setLang],
-  );
+  const applyShopLanguage = useCallback((shop: Shop | null) => {
+    if (shop && LANGUAGES.some((l) => l.code === shop.defaultLanguage)) setLang(shop.defaultLanguage as LangCode);
+  }, [setLang]);
 
-  const value = useMemo<Ctx>(
-    () => ({
-      session,
-      login: async (identifier, password) => accept(await apiLogin(identifier, password)),
-      register: async (input) => accept(await registerShopkeeper(input)),
-      logout: () => setSession(null),
-      setShop: (shop) => setSession((s) => (s ? { ...s, shop } : s)),
-    }),
-    [session, accept],
-  );
+  useEffect(() => {
+    let cancelled = false;
+    refreshSession()
+      .then((r) => {
+        if (cancelled || !r) return;
+        setSession({ token: r.accessToken, user: r.user, shop: r.shop });
+        applyShopLanguage(r.shop);
+      })
+      .finally(() => { if (!cancelled) setReady(true); });
+    return () => { cancelled = true; };
+  }, [applyShopLanguage]);
+
+  const value = useMemo<Ctx>(() => ({
+    ready,
+    session,
+    login: async (identifier, password) => {
+      const r = await apiLogin(identifier, password);
+      setSession({ token: r.accessToken, user: r.user, shop: r.shop });
+      applyShopLanguage(r.shop);
+    },
+    register: async (input) => {
+      const r = await registerShopkeeper(input);
+      setSession({ token: r.accessToken, user: r.user, shop: r.shop });
+      applyShopLanguage(r.shop);
+    },
+    loginAsCustomer: async (phone, password) => {
+      const r = await loginCustomer(phone, password);
+      setSession({ token: r.accessToken, user: r.user, shop: null });
+    },
+    registerCustomerAccount: async (input) => {
+      const r = await registerCustomer(input);
+      setSession({ token: r.accessToken, user: r.user, shop: null });
+    },
+    logout: async () => {
+      try { await logoutSession(); } catch { /* cookie may already be gone */ }
+      setSession(null);
+    },
+    setShop: (shop) => setSession((s) => (s ? { ...s, shop } : s)),
+  }), [ready, session, applyShopLanguage]);
+
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

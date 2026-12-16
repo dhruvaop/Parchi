@@ -36,11 +36,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             try {
                 Claims c = jwtService.parse(header.substring(7).trim());
                 long userId = jwtService.validatedUserId(c);
-                Optional<AuthUser> user = resolver.find(userId);
-                if (user.isPresent()) {
-                    var auth = new UsernamePasswordAuthenticationToken(
-                            user.get(), null, List.of(new SimpleGrantedAuthority("ROLE_" + user.get().role())));
-                    SecurityContextHolder.getContext().setAuthentication(auth);
+                String role = String.valueOf(c.get("role"));
+                if ("CUSTOMER".equals(role)) {
+                    Optional<CustomerPrincipal> customer = resolver.findCustomer(userId);
+                    customer.ifPresent(p -> SecurityContextHolder.getContext().setAuthentication(
+                            new UsernamePasswordAuthenticationToken(p, null, List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")))));
+                } else {
+                    Optional<AuthUser> user = resolver.find(userId);
+                    user.ifPresent(p -> SecurityContextHolder.getContext().setAuthentication(
+                            new UsernamePasswordAuthenticationToken(p, null, List.of(new SimpleGrantedAuthority("ROLE_" + p.role())))));
                 }
             } catch (JwtException | IllegalArgumentException ignored) {
                 SecurityContextHolder.clearContext();

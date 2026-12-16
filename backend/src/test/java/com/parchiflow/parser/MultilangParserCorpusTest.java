@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.parchiflow.parser.DeterministicParchiParser.ParsedItem;
-import com.parchiflow.share.WhatsAppLink;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -16,7 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Runs all 98 team corpus cases (12 languages) against the shipped parser + wa.me encoder. */
+/** Runs all 98 team corpus cases (12 languages) against the shipped deterministic parser. */
 class MultilangParserCorpusTest {
 
     static final DeterministicParchiParser PARSER = new DeterministicParchiParser();
@@ -51,9 +50,6 @@ class MultilangParserCorpusTest {
             assertThat(g.unit()).as(ctx + " unit").isEqualTo(e.get("unit").isNull() ? null : e.get("unit").asText());
             assertDec(g.budgetRupees(), e.get("budgetRupees"), ctx + " budget");
             if (e.has("reason")) assertThat(g.reason()).as(ctx).isEqualTo(e.get("reason").asText());
-        }
-        if (tc.has("waMeUrl")) {
-            assertThat(WhatsAppLink.build(null, input)).as(name + " wa.me").isEqualTo(tc.get("waMeUrl").asText());
         }
         if (tc.has("decodedText")) {
             assertThat(PARSER.clean(input)).isEqualTo(PARSER.clean(tc.get("decodedText").asText()));

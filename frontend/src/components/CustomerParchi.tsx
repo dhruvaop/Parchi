@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CheckCircle2, Loader2, Plus, Trash2 } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/chrome";
+import { GroceryThumb, ImageCredit } from "@/components/GroceryThumb";
+import { useAuth } from "@/auth/AuthContext";
 import { Field } from "@/components/Field";
 import { QuickParse } from "@/components/QuickParse";
 import { useUnitLabel } from "@/components/UnitText";
@@ -30,6 +32,8 @@ let nextKey = 1;
 /** Zero-login customer parchi builder served at /p/:shopSlug. Everything the server returns is rendered as text nodes. */
 export function CustomerParchi({ slug }: { slug: string }) {
   const { t, setLang } = useI18n();
+  const { session } = useAuth();
+  const customerToken = session?.user.role === "CUSTOMER" ? session.token : undefined;
   const unitLabel = useUnitLabel();
   const [shop, setShop] = useState<PublicShop | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -104,7 +108,7 @@ export function CustomerParchi({ slug }: { slug: string }) {
     setBusy(true);
     setError(null);
     try {
-      const created = await submitGuestParchi(slug, { customerName: name, customerPhone: phone || undefined, lines: payload });
+      const created = await submitGuestParchi(slug, { customerName: name, customerPhone: phone || undefined, lines: payload }, customerToken);
       const view = await getGuestParchi(created.parchiId, created.guestToken); // read-only view via X-Parchi-Token
       setSubmitted({ view, warnings: created.warnings });
     } catch (err) {
@@ -126,6 +130,8 @@ export function CustomerParchi({ slug }: { slug: string }) {
             <p className="kicker">{t.pubTitle}</p>
             <h1 className="mt-2 text-4xl font-extrabold tracking-[-0.04em] sm:text-5xl">{shop.shopName}</h1>
             {shop.address && <p className="mt-2 text-muted-foreground">{shop.address}</p>}
+            {shop.upiId && <p className="mt-2 text-sm"><span className="text-muted-foreground">{t.shopUpi}: </span><span className="font-semibold">{shop.upiId}</span></p>}
+            <p className="mt-2 max-w-xl text-sm text-muted-foreground">{t.payOutside}</p>
           </header>
         )}
 
@@ -141,9 +147,12 @@ export function CustomerParchi({ slug }: { slug: string }) {
               {shop.items.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t.commonEmpty}</p>
               ) : (
+                <>
                 <ul className="grid gap-3">
                   {shop.items.map((it) => <ItemRow key={it.id} item={it} onAdd={addItem} />)}
                 </ul>
+                <ImageCredit items={shop.items.map((it) => ({ name: it.canonicalName, aliases: it.aliases }))} />
+                </>
               )}
             </section>
 
@@ -244,9 +253,12 @@ function ItemRow({ item, onAdd }: { item: PublicItem; onAdd: (item: PublicItem, 
   return (
     <li className="panel p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="flex min-w-0 gap-3">
+          <GroceryThumb name={item.canonicalName} aliases={item.aliases} />
+          <div className="min-w-0">
           <p className="truncate font-semibold">{item.canonicalName}</p>
           <p className="text-sm text-muted-foreground">{formatRupees(item.ratePerBaseUnit)} / {unitLabel(item.baseUnit)}</p>
+          </div>
         </div>
         {!item.inStock && <Badge variant="stop">{t.statusOutOfStock}</Badge>}
       </div>

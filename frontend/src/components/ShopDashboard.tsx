@@ -4,7 +4,8 @@ import { useAuth } from "@/auth/AuthContext";
 import { Field } from "@/components/Field";
 import { RateCardTab } from "@/components/RateCardTab";
 import { ParchisTab } from "@/components/ParchisTab";
-import { UdhaarTab } from "@/components/UdhaarTab";
+import { InsightsStrip } from "@/components/InsightsStrip";
+import { ShopPageTab } from "@/components/ShopPageTab";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LANGUAGES, useI18n } from "@/i18n";
@@ -12,7 +13,7 @@ import { ApiError, updateMyShop } from "@/lib/api";
 import { alertClass, selectClass } from "@/lib/controls";
 import { errorText } from "@/lib/errors";
 
-const TABS = ["parchis", "rates", "udhaar", "shop"] as const;
+const TABS = ["parchis", "rates", "page", "shop"] as const;
 
 export function ShopDashboard() {
   const { t } = useI18n();
@@ -22,7 +23,7 @@ export function ShopDashboard() {
   const [saved, setSaved] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]>("parchis");
   const [copied, setCopied] = useState(false);
-  if (!session) return null;
+  if (!session?.shop || session.user.role !== "SHOPKEEPER") return null;
   const { shop, user, token } = session;
 
   const langLabel = LANGUAGES.find((l) => l.code === shop.defaultLanguage)?.label ?? shop.defaultLanguage;
@@ -30,7 +31,7 @@ export function ShopDashboard() {
   const tabLabel = {
     parchis: t.navParchis,
     rates: t.navRateCard,
-    udhaar: t.navUdhaar,
+    page: t.shopPage,
     shop: t.navShop,
   } as const;
 
@@ -58,6 +59,7 @@ export function ShopDashboard() {
         whatsappPhone: get("whatsappPhone") || null,
         address: get("address") || null,
         defaultLanguage: get("defaultLanguage"),
+        upiId: get("upiId") || null,
       });
       setShop(updated);
       setSaved(true);
@@ -81,7 +83,7 @@ export function ShopDashboard() {
             <h1 className="truncate text-xl font-extrabold tracking-[-0.04em] sm:mt-2 sm:text-4xl">{shop.shopName}</h1>
             <p className="truncate text-sm text-muted-foreground">{user.ownerName}</p>
           </div>
-          <Button variant="outline" size="sm" className="shrink-0" onClick={logout}>
+          <Button variant="outline" size="sm" className="shrink-0" onClick={() => void logout()}>
             <LogOut aria-hidden />
             {t.signOut}
           </Button>
@@ -101,8 +103,11 @@ export function ShopDashboard() {
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-xs sm:gap-x-6 sm:px-7 sm:py-4 sm:text-sm">
           <p>
-            <span className="text-muted-foreground">{t.whatsappPhone}: </span>
+            <span className="text-muted-foreground">{t.contactNumber}: </span>
             <span className="font-semibold">{shop.whatsappPhone ? `+91 ${shop.whatsappPhone}` : "—"}</span>
+            <span className="mx-2 text-border">·</span>
+            <span className="text-muted-foreground">{t.shopUpi}: </span>
+            <span className="font-semibold">{shop.upiId ?? "—"}</span>
           </p>
           <div className="inline-flex items-center gap-2">
             <span className="text-muted-foreground">{t.defaultLanguage}</span>
@@ -122,9 +127,9 @@ export function ShopDashboard() {
         </div>
       </div>
 
+      {tab === "parchis" && <><InsightsStrip /><ParchisTab /></>}
       {tab === "rates" && <RateCardTab />}
-      {tab === "parchis" && <ParchisTab />}
-      {tab === "udhaar" && <UdhaarTab />}
+      {tab === "page" && <ShopPageTab />}
 
       {tab === "shop" && (
         <section className="panel p-5 sm:p-6">
@@ -132,7 +137,8 @@ export function ShopDashboard() {
           <form onSubmit={onSubmit} className="mt-5 space-y-4" noValidate>
             <Field label={t.shopName} name="shopName" defaultValue={shop.shopName} required maxLength={120} />
             <Field label={t.shopSlug} name="shopSlug" defaultValue={shop.shopSlug} required maxLength={60} hint={t.shopSlugHint} autoCapitalize="none" />
-            <Field label={t.whatsappPhone} name="whatsappPhone" type="tel" inputMode="numeric" defaultValue={shop.whatsappPhone ?? ""} optional maxLength={20} />
+            <Field label={t.contactNumber} name="whatsappPhone" type="tel" inputMode="numeric" defaultValue={shop.whatsappPhone ?? ""} optional maxLength={20} />
+            <Field label={t.shopUpi} name="upiId" defaultValue={shop.upiId ?? ""} optional maxLength={100} hint={t.shopUpiHint} autoCapitalize="none" />
             <Field label={t.address} name="address" defaultValue={shop.address ?? ""} optional maxLength={255} />
             <div className="space-y-1.5">
               <label htmlFor="f-defaultLanguage" className="text-sm font-semibold">{t.defaultLanguage}</label>

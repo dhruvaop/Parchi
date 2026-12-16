@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, Copy, Loader2, MessageCircle, Trash2, Wallet } from "lucide-react";
+import { ArrowLeft, Check, Loader2, Printer, Trash2 } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
-import { Field } from "@/components/Field";
 import { QuickParse } from "@/components/QuickParse";
 import { statusLabel, toneOf } from "@/components/status";
 import { useUnitLabel } from "@/components/UnitText";
@@ -13,14 +12,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fmt, useI18n } from "@/i18n";
 import {
-  ApiError, addUdhaar, createShopParchi, deleteParchi, getParchi, listParchis, parseShop, parsedToLine, reconcileParchi, safeWaMe,
+  ApiError, createShopParchi, deleteParchi, getParchi, listParchis, parseShop, parsedToLine, reconcileParchi,
   type ParchiDetail, type ParchiLine, type ParchiSummary, type ReconcileLineInput,
 } from "@/lib/api";
 import { alertClass, focusRing, selectClass } from "@/lib/controls";
 import { errorText } from "@/lib/errors";
 import { formatQty, formatRupees } from "@/lib/money";
 
-const STATUSES = ["", "DRAFT", "ESTIMATED", "WEIGHING", "FINALIZED", "SETTLED"];
+const STATUSES = ["", "DRAFT", "ESTIMATED", "WEIGHING", "FINALIZED", "CANCELLED"];
 const LINE_STATUSES = ["FULFILLED", "PARTIAL", "OUT_OF_STOCK"] as const;
 
 type DeleteTarget = { id: number; name: string };
@@ -113,7 +112,7 @@ export function ParchisTab() {
         onAdd={async (lines) => {
           setError(null);
           try {
-            const d = await createShopParchi(token, { customerName: walkInName.trim() || t.udhaarCustomer, lines: lines.slice(0, 50).map(parsedToLine) });
+            const d = await createShopParchi(token, { customerName: walkInName.trim() || t.walkIn, lines: lines.slice(0, 50).map(parsedToLine) });
             setOpenId(d.id);
           } catch (e) { handle(e); }
         }}
@@ -174,7 +173,6 @@ export function ParchisTab() {
           <AlertDialogDescription asChild>
             <div className="mt-2 space-y-2 text-sm leading-relaxed text-muted-foreground">
               <p>{fmt(t.parchiDeleteBody, { name: pending?.name ?? "" })}</p>
-              <p>{t.parchiDeleteUdhaar}</p>
             </div>
           </AlertDialogDescription>
           {dialogError && <p role="alert" className={`mt-3 ${alertClass}`}>{dialogError}</p>}
@@ -211,8 +209,6 @@ function ReconcileView({ id, onBack, onAskDelete }: { id: number; onBack: () => 
   const [edits, setEdits] = useState<Record<number, Edit>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [udhaarDone, setUdhaarDone] = useState(false);
 
   const handle = useCallback((e: unknown) => {
     if (e instanceof ApiError && e.status === 401) { logout(); return; }
@@ -265,23 +261,7 @@ function ReconcileView({ id, onBack, onAskDelete }: { id: number; onBack: () => 
     }
   }
 
-  async function toUdhaar() {
-    if (!p || p.finalPayable === null) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await addUdhaar(token, { parchiOrderId: p.id, amount: p.finalPayable.toFixed(2), overrideLimit: true });
-      setUdhaarDone(true);
-    } catch (err) {
-      handle(err);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   if (!p) return <p className="text-sm text-muted-foreground">{error ?? t.commonLoading}</p>;
-  const phone91 = p.customerPhone ? `91${p.customerPhone}` : null;
-  const wa = safeWaMe(p.whatsappShareUrl, p.shareText, phone91);
 
   return (
     <div className="space-y-4">
@@ -350,25 +330,13 @@ function ReconcileView({ id, onBack, onAskDelete }: { id: number; onBack: () => 
         ) : (
           <p className="mt-4 flex items-center gap-1 text-sm font-semibold text-ok-fg"><Check className="size-4" aria-hidden />{t.weighFinalized}</p>
         )}
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-receipt-edge pt-4">
-          <Button asChild variant="outline">
-            <a href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden />{final ? t.shareFinal : t.shareEstimate}</a>
-          </Button>
-          <Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(p.shareText).then(() => setCopied(true)).catch(() => undefined); }}>
-            {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? t.commonCopied : t.commonCopy}
-          </Button>
-          {final && p.paymentStatus !== "PAID" && (
-            <Button variant="outline" disabled={busy || udhaarDone || p.udhaarRecorded} onClick={() => void toUdhaar()}>
-              <Wallet aria-hidden />{udhaarDone || p.udhaarRecorded ? t.udhaarSaved : t.udhaarAdd}
-            </Button>
-          )}
+        {p.upiId && <p className="mt-3 text-sm"><span className="text-muted-foreground">{t.shopUpi}: </span><span className="font-semibold">{p.upiId}</span></p>}
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{t.payOutside}</p>
+        <div className="no-print mt-4 flex flex-wrap gap-2 border-t border-receipt-edge pt-4">
+          <Button type="button" variant="outline" onClick={() => window.print()}><Printer aria-hidden />{t.printParchi}</Button>
           <Button type="button" variant="destructive" disabled={busy} onClick={() => onAskDelete({ id: p.id, name: slipName(p.customerName, p.id) })}>
             <Trash2 aria-hidden />{t.parchiDelete}
           </Button>
-        </div>
-        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t.shareLongNote}</p>
-        <div className="mt-3">
-          <Field label={t.shareWhatsapp} name="sharePreview" readOnly value={p.shareText.split("\n")[0]} />
         </div>
       </section>
     </div>

@@ -66,8 +66,10 @@ class PublicParchiIntegrationTest {
                 .andExpect(jsonPath("$.items[0].canonicalName").value("Visible Rice"))
                 .andExpect(jsonPath("$.items[0].ratePerBaseUnit").value(90.00))
                 .andExpect(jsonPath("$.items[0].isLoose").value(true))
+                .andExpect(jsonPath("$.id").doesNotExist())
+                .andExpect(jsonPath("$.ownerUserId").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
-        for (String forbidden : new String[] {"ownerUserId", "owner_user_id", "udhaar", "variance", "\"id\":" + reg.get("shop").get("id").asLong() + ",", "Hidden Dal", "passwordHash", "phone"}) {
+        for (String forbidden : new String[] {"ownerUserId", "owner_user_id", "udhaar", "variance", "Hidden Dal", "passwordHash", "phone"}) {
             assertThat(body).as(forbidden).doesNotContain(forbidden);
         }
     }
@@ -96,11 +98,31 @@ class PublicParchiIntegrationTest {
     void publicRoutesAreExactNoWildcards() throws Exception {
         mvc.perform(get("/api/public/shops/some-shop/parchis")).andExpect(status().isUnauthorized());           // GET on the POST route
         mvc.perform(post("/api/public/shops/some-shop").contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/public/shops/some-shop/parchis/1")).andExpect(status().isUnauthorized());          // contract path variant not opened
+        mvc.perform(get("/api/public/shops/some-shop/parchis/1")).andExpect(status().isNotFound());
         mvc.perform(get("/api/public/parchis")).andExpect(status().isUnauthorized());
         mvc.perform(put("/api/public/parchis/1").contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
         mvc.perform(delete("/api/public/parchis/1")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/public/anything")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void specItemsBodyIsAcceptedAndLinesStillWork() throws Exception {
+        JsonNode reg = shopkeeper();
+        long rice = TestData.item(mvc, reg, "Rice", "KG", "40.00").get("id").asLong();
+        String items = TestData.JSON.writeValueAsString(java.util.Map.of(
+                "customerName", "Sunita Verma",
+                "customerPhone", "9811122334",
+                "items", java.util.List.of(
+                        java.util.Map.of("itemId", rice, "requestedType", "WEIGHT", "requestedQty", new java.math.BigDecimal("2")),
+                        java.util.Map.of("itemId", rice, "requestedType", "AMOUNT_INR", "requestedAmount", new java.math.BigDecimal("50.00")))));
+        mvc.perform(post("/api/public/shops/" + slug(reg) + "/parchis").contentType(MediaType.APPLICATION_JSON).content(items))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ESTIMATED"))
+                .andExpect(jsonPath("$.estimatedTotal").value(130.00))
+                .andExpect(jsonPath("$.guestToken").isNotEmpty())
+                .andExpect(jsonPath("$.paymentStatus").doesNotExist());
+
+        submit(reg, parchiOf(TestData.line(rice, "WEIGHT", "1", "KG", "one kg"))).get("parchiId");
     }
 
     // ------------------------------------------------------------ submission & pricing
@@ -358,7 +380,7 @@ class PublicParchiIntegrationTest {
                 .andExpect(jsonPath("$.shopSlug").value(slug(reg)))
                 .andExpect(jsonPath("$.customerName").value("Ramesh"))
                 .andExpect(jsonPath("$.status").value("ESTIMATED"))
-                .andExpect(jsonPath("$.paymentStatus").value("UNPAID"))
+                .andExpect(jsonPath("$.paymentStatus").doesNotExist())
                 .andExpect(jsonPath("$.estimatedTotal").value(80.00))
                 .andExpect(jsonPath("$.lines[0].canonicalName").value("Toor Dal"))
                 .andExpect(jsonPath("$.lines[0].estimatedLineTotal").value(80.00))
@@ -410,8 +432,8 @@ class PublicParchiIntegrationTest {
         var body = parchiOf(TestData.line(dal, "WEIGHT", "1", "KG", "dal"));
         JsonNode first = submit(reg, body);
         JsonNode second = submit(reg, body);
-        assertThat(first.get("duplicateWarning").asBoolean()).isFalse();
-        assertThat(second.get("duplicateWarning").asBoolean()).isTrue();
+        assertThat(first.has("duplicateWarning")).isFalse();
+        assertThat(second.has("duplicateWarning")).isFalse();
         assertThat(second.get("parchiId").asLong()).isNotEqualTo(first.get("parchiId").asLong());
     }
 

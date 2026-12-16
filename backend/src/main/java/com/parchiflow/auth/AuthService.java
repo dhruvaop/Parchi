@@ -2,6 +2,7 @@ package com.parchiflow.auth;
 
 import com.parchiflow.audit.AuditService;
 import com.parchiflow.auth.AuthDtos.AuthResponse;
+import com.parchiflow.auth.AuthDtos.CustomerAuthResponse;
 import com.parchiflow.auth.AuthDtos.LoginRequest;
 import com.parchiflow.auth.AuthDtos.RegisterRequest;
 import com.parchiflow.auth.AuthDtos.ShopDto;
@@ -95,9 +96,7 @@ public class AuthService {
         }
 
         String hash = encoder.encode(r.password()); // BCrypt cost 12
-        long userId = insertReturningId(
-                "INSERT INTO users (full_name, phone, email, password_hash, role) VALUES (?, ?, ?, ?, 'SHOPKEEPER')",
-                ownerName, phone, email, hash);
+        long userId = insertUser(ownerName, phone, email, hash, "SHOPKEEPER");
         long shopId = insertReturningId(
                 "INSERT INTO shops (owner_user_id, shop_slug, shop_name, whatsapp_number, default_language) VALUES (?, ?, ?, ?, 'en')",
                 userId, slug, shopName, whatsapp);
@@ -130,22 +129,68 @@ public class AuthService {
             audit.log(AuditService.AUTH_LOGIN_FAILED, user.id(), shopIdOf(user.id()), ip, Map.of("reason", "locked"));
             throw unauthorized();
         }
-        if (!passwordOk || !"SHOPKEEPER".equals(user.role())) {
-            jdbc.update("UPDATE users SET failed_logins = failed_logins + 1 WHERE id = ?", user.id());
-            Integer failed = jdbc.queryForObject("SELECT failed_logins FROM users WHERE id = ?", Integer.class, user.id());
-            Long shopId = shopIdOf(user.id());
-            audit.log(AuditService.AUTH_LOGIN_FAILED, user.id(), shopId, ip, Map.of("reason", "bad_password"));
-            if (failed != null && failed >= MAX_FAILED) {
-                jdbc.update("UPDATE users SET locked_until = ?, failed_logins = 0 WHERE id = ?",
-                        OffsetDateTime.now().plusMinutes(LOCK_MINUTES), user.id());
-                audit.log(AuditService.AUTH_LOCKOUT, user.id(), shopId, ip, Map.of("minutes", LOCK_MINUTES));
-            }
+        if (!passwordOk) {
+            recordFailure(user.id(), shopIdOf(user.id()), ip);
+            throw unauthorized();
+        }
+        if (!"SHOPKEEPER".equals(user.role())) {
+            audit.log(AuditService.AUTH_LOGIN_FAILED, user.id(), null, ip, Map.of("reason", "wrong_role"));
             throw unauthorized();
         }
 
         jdbc.update("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", user.id());
         audit.log(AuditService.AUTH_LOGIN_SUCCESS, user.id(), shopIdOf(user.id()), ip, null);
         return response(user.id(), user.fullName(), user.phone(), user.email());
+    }
+
+    /** Phone login for a single role. A matching password for the other role is a uniform 401 and does not lock the account. */
+    public CustomerAuthResponse loginRole(String phone, String password, String role, String ip) {
+        boolean tooLong = password == null;
+        UserRow user = phone == null ? null : findUser("phone", phone);
+        if (user == null) {
+            encoder.matches(tooLong ? "x" : password, dummyHash);
+            audit.log(AuditService.AUTH_LOGIN_FAILED, null, null, ip, Map.of("reason", "unknown", "role", role));
+            throw unauthorized();
+        }
+        boolean passwordOk = !tooLong && encoder.matches(password, user.hash());
+        boolean locked = user.lockedUntil() != null && user.lockedUntil().isAfter(OffsetDateTime.now());
+        if (locked) {
+            audit.log(AuditService.AUTH_LOGIN_FAILED, user.id(), null, ip, Map.of("reason", "locked", "role", role));
+            throw unauthorized();
+        }
+        if (!passwordOk) {
+            recordFailure(user.id(), null, ip);
+            throw unauthorized();
+        }
+        if (!role.equals(user.role())) {
+            audit.log(AuditService.AUTH_LOGIN_FAILED, user.id(), null, ip, Map.of("reason", "wrong_role"));
+            throw unauthorized();
+        }
+        jdbc.update("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", user.id());
+        audit.log(AuditService.AUTH_LOGIN_SUCCESS, user.id(), null, ip, Map.of("role", role));
+        return new CustomerAuthResponse(jwt.issue(user.id(), role), jwt.ttlSeconds(),
+                new UserDto(user.id(), user.fullName(), user.phone(), user.email(), role));
+    }
+
+    public long insertUser(String name, String phone, String email, String passwordHash, String role) {
+        return insertReturningId(
+                "INSERT INTO users (full_name, phone, email, password_hash, role) VALUES (?, ?, ?, ?, ?)",
+                name, phone, email, passwordHash, role);
+    }
+
+    public long insertUser(String name, String phone, String passwordHash, String role) {
+        return insertUser(name, phone, null, passwordHash, role);
+    }
+
+    private void recordFailure(long userId, Long shopId, String ip) {
+        jdbc.update("UPDATE users SET failed_logins = failed_logins + 1 WHERE id = ?", userId);
+        Integer failed = jdbc.queryForObject("SELECT failed_logins FROM users WHERE id = ?", Integer.class, userId);
+        audit.log(AuditService.AUTH_LOGIN_FAILED, userId, shopId, ip, Map.of("reason", "bad_password"));
+        if (failed != null && failed >= MAX_FAILED) {
+            jdbc.update("UPDATE users SET locked_until = ?, failed_logins = 0 WHERE id = ?",
+                    OffsetDateTime.now().plusMinutes(LOCK_MINUTES), userId);
+            audit.log(AuditService.AUTH_LOCKOUT, userId, shopId, ip, Map.of("minutes", LOCK_MINUTES));
+        }
     }
 
     // ----------------------------------------------------------------- helpers

@@ -6,11 +6,8 @@ export const KNOWN_STATUSES = [
   "FULFILLED",
   "FINALIZED",
   "SETTLED",
-  "PAID",
   "OUT_OF_STOCK",
   "CANCELLED",
-  "UNPAID",
-  "OPEN",
   "PARTIAL",
   "DRAFT",
   "ESTIMATED",
@@ -26,7 +23,7 @@ const ORDER_LABEL: Partial<Record<KnownStatus, MessageKey>> = {
   ESTIMATED: "statusEstimated",
   WEIGHING: "statusWeighing",
   FINALIZED: "statusFinalized",
-  SETTLED: "statusSettled",
+  SETTLED: "statusFinalized",
   CANCELLED: "statusCancelled",
 };
 
@@ -40,12 +37,9 @@ export function toneForStatus(status: KnownStatus): Tone {
     case "FULFILLED":
     case "FINALIZED":
     case "SETTLED":
-    case "PAID":
       return "ok";
     case "OUT_OF_STOCK":
     case "CANCELLED":
-    case "UNPAID":
-    case "OPEN":
       return "stop";
     case "PARTIAL":
     case "DRAFT":

@@ -172,12 +172,9 @@ class Stage34IntegrationTest {
         assertThat(f.get("actualSubtotal").asText()).isEqualTo("151.55");                       // 86.40 + 15.15 + 50.00
         assertThat(f.get("roundOff").asText()).isEqualTo("0.45");                               // NEAREST_RUPEE
         assertThat(f.get("finalPayable").asText()).isEqualTo("152.00");
-        String url = f.get("whatsappShareUrl").asText();
-        assertThat(url).startsWith("https://wa.me/919876543210?text=");
-        String enc = url.substring(url.indexOf("text=") + 5);
-        assertThat(enc).doesNotContain("+").doesNotContain(" ").contains("%0A").contains("%E2%82%B9").contains("%2B");
-        assertThat(URLDecoder.decode(enc.replace("+", "%2B"), StandardCharsets.UTF_8)).isEqualTo(f.get("shareText").asText());
-        assertThat(f.get("shareText").asText()).contains("Asha + Ravi").contains("Total: ₹152.00");
+        assertThat(f.has("whatsappShareUrl")).isFalse();
+        assertThat(f.has("paymentStatus")).isFalse();
+        assertThat(f.has("shareText")).isFalse();
 
         // edits after finalization -> 409
         Map<String, Object> late = new LinkedHashMap<>(Map.of("version", f.get("version").asLong(), "lines",
@@ -198,14 +195,14 @@ class Stage34IntegrationTest {
         JsonNode d = body(send(get("/api/parchis/" + id), a, null));
         long l1 = d.get("lines").get(0).get("id").asLong(), l2 = d.get("lines").get(1).get("id").asLong();
         send(put("/api/parchis/" + id + "/reconcile"), a, Map.of("version", 0, "finalize", true)).andExpect(status().isUnprocessableEntity());
-        JsonNode f = body(send(put("/api/parchis/" + id + "/reconcile"), a, Map.of("version", 0, "finalize", true, "paymentMode", "CASH",
+        send(put("/api/parchis/" + id + "/reconcile"), a, Map.of("version", 0, "finalize", true, "paymentMode", "CASH")).andExpect(status().isBadRequest());
+        JsonNode f = body(send(put("/api/parchis/" + id + "/reconcile"), a, Map.of("version", 0, "finalize", true,
                 "lines", List.of(Map.of("lineId", l1, "lineStatus", "OUT_OF_STOCK"),
                         Map.of("lineId", l2, "lineStatus", "FULFILLED", "overrideUnitRate", 12.5)))).andExpect(status().isOk()));
         assertThat(f.get("lines").get(0).get("actualLineTotal").asText()).isEqualTo("0.00");
         assertThat(f.get("lines").get(1).get("actualLineTotal").asText()).isEqualTo("25.00");
-        assertThat(f.get("status").asText()).isEqualTo("SETTLED");
-        assertThat(f.get("paymentStatus").asText()).isEqualTo("PAID");
-        assertThat(f.get("whatsappShareUrl").asText()).startsWith("https://wa.me/?text=");
+        assertThat(f.get("status").asText()).isEqualTo("FINALIZED");
+        assertThat(f.has("paymentStatus")).isFalse();
     }
 
     @Test
@@ -216,90 +213,12 @@ class Stage34IntegrationTest {
         send(get("/api/parchis/" + id), b, null).andExpect(status().isNotFound());
         send(put("/api/parchis/" + id + "/reconcile"), b, Map.of("version", 0, "finalize", true)).andExpect(status().isNotFound());
         assertThat(body(send(get("/api/parchis"), b, null))).isEmpty();
-        JsonNode e = body(send(post("/api/udhaar"), a, Map.of("customerName", "Ramu", "amount", 100)).andExpect(status().isCreated()));
-        send(patch("/api/udhaar/" + e.get("id").asLong() + "/settle"), b, Map.of("amount", 10)).andExpect(status().isNotFound());
-        send(post("/api/udhaar"), b, Map.of("customerName", "X", "amount", 10, "parchiOrderId", id)).andExpect(status().isNotFound());
-        send(post("/api/udhaar"), b, Map.of("customerRef", e.get("customerRef").asText(), "amount", 10)).andExpect(status().isNotFound());
-        assertThat(body(send(get("/api/udhaar"), b, null)).get("customers")).isEmpty();
+        send(get("/api/udhaar"), a, null).andExpect(status().isNotFound());
+        send(post("/api/whatsapp/send"), a, Map.of("text", "hi")).andExpect(status().isNotFound());
+        send(post("/api/ai/parse"), a, Map.of("rawText", "1 kg atta")).andExpect(status().isNotFound());
+        send(patch("/api/parchis/" + id + "/payment-status"), a, Map.of("paymentStatus", "PAID")).andExpect(status().isNotFound());
         send(get("/api/udhaar"), null, null).andExpect(status().isUnauthorized());
         assertThat(jdbc.queryForObject("SELECT status FROM parchi_orders WHERE id = ?", String.class, id)).isEqualTo("ESTIMATED");
-    }
-
-    @Test
-    void udhaarAppendOnlyDebitPartialFullAndOverSettle() throws Exception {
-        JsonNode a = shop();
-        long salt = TestData.item(mvc, a, "Salt", "KG", "20.00").get("id").asLong();
-        long pid = submit(a, TestData.parchi(TestData.line(salt, "WEIGHT", "1", "KG", "salt"))).get("parchiId").asLong();
-        send(put("/api/parchis/" + pid + "/reconcile"), a, Map.of("version", 0, "finalize", true)).andExpect(status().isOk());
-        JsonNode d1 = body(send(post("/api/udhaar"), a, Map.of("parchiOrderId", pid, "amount", 20.00, "customerPhone", "9876543210"))
-                .andExpect(status().isCreated()));
-        assertThat(d1.get("balanceAfter").asText()).isEqualTo("20.00");
-        assertThat(d1.get("customerRef").asText()).matches("cust_[0-9a-f]{8}");
-        send(post("/api/udhaar"), a, Map.of("parchiOrderId", pid, "amount", 5)).andExpect(status().isConflict()); // one debit per parchi
-        JsonNode d2 = body(send(post("/api/udhaar"), a, Map.of("customerRef", d1.get("customerRef").asText(), "amount", 80.555))
-                .andExpect(status().isBadRequest()));
-        assertThat(d2.get("status").asInt()).isEqualTo(400); // > 2 dp rejected
-        d2 = body(send(post("/api/udhaar"), a, Map.of("customerRef", d1.get("customerRef").asText(), "amount", 80.50)).andExpect(status().isCreated()));
-        assertThat(d2.get("balanceAfter").asText()).isEqualTo("100.50");
-        send(post("/api/udhaar"), a, Map.of("customerName", "Big", "amount", 2500)).andExpect(status().isUnprocessableEntity());
-        send(post("/api/udhaar"), a, Map.of("customerName", "Big", "amount", -1)).andExpect(status().isBadRequest());
-        send(post("/api/udhaar"), a, Map.of("customerName", "X", "amount", 10, "balanceAfter", 0)).andExpect(status().isBadRequest());
-
-        long rec = d1.get("id").asLong();
-        send(patch("/api/udhaar/" + rec + "/settle"), a, Map.of("amount", 100.51)).andExpect(status().isUnprocessableEntity());
-        JsonNode c1 = body(send(patch("/api/udhaar/" + rec + "/settle"), a, Map.of("amount", 40)).andExpect(status().isOk()));
-        assertThat(c1.get("entryType").asText()).isEqualTo("CREDIT");
-        assertThat(c1.get("balanceAfter").asText()).isEqualTo("60.50");
-        assertThat(c1.get("status").asText()).isEqualTo("PARTIAL");
-        JsonNode c2 = body(send(patch("/api/udhaar/" + rec + "/settle"), a, Map.of("amount", 60.50)).andExpect(status().isOk()));
-        assertThat(c2.get("balanceAfter").asText()).isEqualTo("0.00");
-        assertThat(c2.get("status").asText()).isEqualTo("SETTLED");
-        send(patch("/api/udhaar/" + rec + "/settle"), a, Map.of("amount", 1)).andExpect(status().isConflict());
-
-        // prior rows untouched (append-only)
-        Map<String, Object> first = jdbc.queryForMap("SELECT amount, balance_after, status, entry_type FROM udhaar_records WHERE id = ?", rec);
-        assertThat(first.get("status")).isEqualTo("OPEN");
-        assertThat(((BigDecimal) first.get("balance_after"))).isEqualByComparingTo("20.00");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM udhaar_records WHERE customer_ref = ?", Integer.class, d1.get("customerRef").asText())).isEqualTo(4);
-        assertThat(jdbc.queryForObject("SELECT status FROM parchi_orders WHERE id = ?", String.class, pid)).isEqualTo("SETTLED");
-        JsonNode ledger = body(send(get("/api/udhaar"), a, null));
-        assertThat(ledger.get("customers").get(0).get("status").asText()).isEqualTo("SETTLED");
-        long shopId = a.get("shop").get("id").asLong();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE event_type = 'UDHAAR_DEBIT' AND shop_id = ?", Integer.class, shopId)).isEqualTo(2);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE event_type = 'UDHAAR_SETTLED' AND shop_id = ?", Integer.class, shopId)).isEqualTo(2);
-    }
-
-    @Test
-    void concurrentDebitsThatTogetherExceedTheLimitLetOnlyOneThrough() throws Exception {
-        JsonNode a = shop();
-        long shopId = a.get("shop").get("id").asLong();
-        String phone = TestData.phone();
-        String token = TestData.bearer(a);
-        byte[] payload = TestData.JSON.writeValueAsBytes(Map.of(
-                "customerName", "Lata", "customerPhone", phone, "amount", new BigDecimal("1500.00")));
-        CyclicBarrier barrier = new CyclicBarrier(2);
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        try {
-            List<Future<Integer>> results = new ArrayList<>();
-            for (int i = 0; i < 2; i++) {
-                results.add(pool.submit(() -> {
-                    barrier.await(15, TimeUnit.SECONDS);
-                    return mvc.perform(post("/api/udhaar").header("Authorization", token)
-                                    .contentType(MediaType.APPLICATION_JSON).content(payload))
-                            .andReturn().getResponse().getStatus();
-                }));
-            }
-            List<Integer> statuses = new ArrayList<>();
-            for (Future<Integer> f : results) statuses.add(f.get(30, TimeUnit.SECONDS));
-            assertThat(statuses).containsExactlyInAnyOrder(201, 422);
-        } finally {
-            pool.shutdownNow();
-        }
-        assertThat(jdbc.queryForObject(
-                "SELECT COUNT(*) FROM udhaar_records WHERE shop_id = ? AND entry_type = 'DEBIT'", Integer.class, shopId)).isEqualTo(1);
-        assertThat(jdbc.queryForObject(
-                "SELECT balance_after FROM udhaar_records WHERE shop_id = ? AND entry_type = 'DEBIT'", BigDecimal.class, shopId))
-                .isEqualByComparingTo("1500.00");
     }
 
     @Test

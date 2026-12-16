@@ -8,6 +8,7 @@ export type Shop = {
   whatsappPhone: string | null;
   address: string | null;
   defaultLanguage: string;
+  upiId: string | null;
 };
 export type AuthResponse = { accessToken: string; expiresInSeconds: number; user: User; shop: Shop };
 
@@ -26,6 +27,7 @@ export type ShopUpdateInput = {
   whatsappPhone: string | null;
   address: string | null;
   defaultLanguage: string;
+  upiId?: string | null;
 };
 
 /** Error with the HTTP status; `message` is server text (plain string — render only as a text node). */
@@ -37,10 +39,14 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, opts: { method?: string; body?: unknown; token?: string; signal?: AbortSignal } = {}): Promise<T> {
+async function request<T>(path: string, opts: { method?: string; body?: unknown; token?: string; signal?: AbortSignal; credentials?: RequestCredentials } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-  if (opts.token) headers.Authorization = `Bearer ${opts.token}`; // token lives in React memory only
+  if (opts.token) headers.Authorization = `Bearer ${opts.token}`; // access token lives in React memory only
+  if (opts.credentials === "include") {
+    const csrf = sessionStorage.getItem("pf_csrf");
+    if (csrf) headers["X-XSRF-TOKEN"] = csrf;
+  }
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
@@ -48,7 +54,7 @@ async function request<T>(path: string, opts: { method?: string; body?: unknown;
       headers,
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
       signal: opts.signal,
-      credentials: "omit", // Bearer header auth only; never send cookies
+      credentials: opts.credentials ?? "omit",
       cache: "no-store",
     });
   } catch (e) {
@@ -61,6 +67,8 @@ async function request<T>(path: string, opts: { method?: string; body?: unknown;
   } catch {
     /* empty or non-JSON body */
   }
+  const csrf = res.headers.get("X-XSRF-TOKEN");
+  if (csrf) sessionStorage.setItem("pf_csrf", csrf);
   if (!res.ok) {
     const msg = typeof data === "object" && data !== null && typeof (data as { message?: unknown }).message === "string"
       ? (data as { message: string }).message
@@ -71,10 +79,43 @@ async function request<T>(path: string, opts: { method?: string; body?: unknown;
 }
 
 export const registerShopkeeper = (input: RegisterInput) =>
-  request<AuthResponse>("/api/auth/register", { method: "POST", body: input });
+  request<AuthResponse>("/api/auth/register", { method: "POST", body: input, credentials: "include" });
 
 export const login = (identifier: string, password: string) =>
-  request<AuthResponse>("/api/auth/login", { method: "POST", body: { identifier, password } });
+  request<AuthResponse>("/api/auth/login", { method: "POST", body: { identifier, password }, credentials: "include" });
+
+export type RefreshResponse = {
+  accessToken: string;
+  expiresInSeconds: number;
+  role: "SHOPKEEPER" | "CUSTOMER";
+  user: User;
+  shop: Shop | null;
+};
+
+/** Cookie-only. Returns null when there is no session. The access token is not stored by this function. */
+export async function refreshSession(): Promise<RefreshResponse | null> {
+  let res: Response;
+  try {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    const csrf = sessionStorage.getItem("pf_csrf");
+    if (csrf) headers["X-XSRF-TOKEN"] = csrf;
+    res = await fetch(`${BASE}/api/auth/refresh`, {
+      method: "POST",
+      headers,
+      credentials: "include",
+      cache: "no-store",
+    });
+    const next = res.headers.get("X-XSRF-TOKEN");
+    if (next) sessionStorage.setItem("pf_csrf", next);
+  } catch {
+    return null;
+  }
+  if (!res.ok) return null;
+  return (await res.json()) as RefreshResponse;
+}
+
+export const logoutSession = () =>
+  request<null>("/api/auth/logout", { method: "POST", credentials: "include" });
 
 export const getMyShop = (token: string, signal?: AbortSignal) => request<Shop>("/api/shop/me", { token, signal });
 
@@ -131,6 +172,7 @@ export type PublicShop = {
   shopName: string;
   whatsappNumber: string | null;
   address: string | null;
+  upiId: string | null;
   roundOffMode: string;
   defaultLanguage: string;
   items: PublicItem[];
@@ -155,13 +197,14 @@ export type GuestLine = {
   unitRateSnapshot: number | null;
   estimatedLineTotal: number | null;
   lineStatus: string;
+  actualQty?: number | null;
+  actualLineTotal?: number | null;
 };
 export type GuestParchiCreated = {
   parchiId: number;
   guestToken: string; // returned once; keep in memory only
   status: string;
   estimatedTotal: number;
-  duplicateWarning: boolean;
   warnings: string[];
   lines: GuestLine[];
 };
@@ -170,8 +213,8 @@ export type GuestParchiView = {
   shopName: string;
   shopSlug: string;
   customerName: string;
+  upiId: string | null;
   status: string;
-  paymentStatus: string;
   estimatedTotal: number | null;
   finalPayable: number | null;
   lines: GuestLine[];
@@ -181,8 +224,8 @@ export type GuestParchiView = {
 const slugPath = (slug: string) => encodeURIComponent(slug);
 export const getPublicShop = (slug: string, signal?: AbortSignal) =>
   request<PublicShop>(`/api/public/shops/${slugPath(slug)}`, { signal });
-export const submitGuestParchi = (slug: string, body: GuestParchiInput) =>
-  request<GuestParchiCreated>(`/api/public/shops/${slugPath(slug)}/parchis`, { method: "POST", body });
+export const submitGuestParchi = (slug: string, body: GuestParchiInput, token?: string) =>
+  request<GuestParchiCreated>(`/api/public/shops/${slugPath(slug)}/parchis`, { method: "POST", body, token });
 export const getGuestParchi = async (id: number, guestToken: string): Promise<GuestParchiView> => {
   // Token goes in a header only (never in the URL).
   const res = await fetch(`${BASE}/api/public/parchis/${id}`, {
@@ -233,11 +276,9 @@ export function parsedToLine(p: ParsedLine): GuestLineInput {
   };
 }
 
-// ------------------------------------------------------------------ Stage 4: shopkeeper parchis + udhaar
-
 export type ParchiSummary = {
-  id: number; customerName: string | null; customerPhone: string | null; origin: string; status: string; paymentStatus: string;
-  paymentMode: string | null; estimatedSubtotal: number | null; finalPayable: number | null; lineCount: number; version: number; createdAt: string;
+  id: number; customerName: string | null; customerPhone: string | null; origin: string; status: string;
+  estimatedSubtotal: number | null; finalPayable: number | null; lineCount: number; version: number; createdAt: string;
 };
 export type ParchiLine = {
   id: number; rateCardItemId: number | null; canonicalName: string | null; rawLineText: string | null; requestedType: RequestedType;
@@ -245,10 +286,9 @@ export type ParchiLine = {
   rateUnit: string | null; estimatedLineTotal: number | null; actualLineTotal: number | null; lineStatus: string;
 };
 export type ParchiDetail = {
-  id: number; shopName: string; customerName: string | null; customerPhone: string | null; origin: string; status: string;
-  paymentStatus: string; paymentMode: string | null; estimatedSubtotal: number | null; actualSubtotal: number | null; roundOff: number | null;
-  finalPayable: number | null; version: number; createdAt: string; lines: ParchiLine[]; udhaarRecorded: boolean; warnings: string[];
-  shareText: string; whatsappShareUrl: string;
+  id: number; shopName: string; upiId: string | null; customerName: string | null; customerPhone: string | null; origin: string; status: string;
+  estimatedSubtotal: number | null; actualSubtotal: number | null; roundOff: number | null;
+  finalPayable: number | null; version: number; createdAt: string; lines: ParchiLine[]; warnings: string[];
 };
 export type ReconcileLineInput = {
   lineId: number; actualQty?: string | null; actualUnit?: string | null; lineStatus: string; overrideUnitRate?: string | null;
@@ -264,34 +304,35 @@ export const reconcileParchi = (token: string, id: number, body: { version: numb
 export const deleteParchi = (token: string, id: number) =>
   request<null>(`/api/parchis/${id}`, { method: "DELETE", token });
 
-export type UdhaarEntry = {
-  id: number; customerRef: string; customerName: string | null; customerPhone: string | null; parchiOrderId: number | null;
-  entryType: "DEBIT" | "CREDIT"; amount: number; balanceAfter: number; status: string; note: string | null; createdAt: string;
+export type Insights = {
+  windowDays: number;
+  parchiCount: number;
+  pendingWeighIn: number;
+  customerSubmissions: number;
+  estimatedTotal: number;
+  finalisedTotal: number;
+  varianceTotal: number;
+  days: { date: string; parchiCount: number; estimatedTotal: number; finalisedTotal: number; variance: number }[];
+  recentRateChanges: { itemName: string; oldRate: number | null; newRate: number; changedAt: string }[];
 };
-export type CustomerBalance = {
-  customerRef: string; customerName: string | null; customerPhone: string | null; balance: number; status: string; lastEntryId: number;
-  lastEntryAt: string; whatsappReminderUrl: string | null;
+export const getInsights = (token: string, windowDays = 7) =>
+  request<Insights>(`/api/insights?windowDays=${windowDays}`, { token });
+
+export type ShopSection = { key: "TODAYS_RATES" | "POPULAR" | string; enabled: boolean; itemIds: number[] };
+export type ShopLayout = { sections: ShopSection[] };
+export const getShopPage = (token: string) => request<ShopLayout>("/api/shop/page", { token });
+export const saveShopPage = (token: string, body: ShopLayout) =>
+  request<ShopLayout>("/api/shop/page", { method: "PUT", token, body });
+export const getPublicShopPage = (slug: string) =>
+  request<ShopSection[]>(`/api/public/shops/${encodeURIComponent(slug)}/page`);
+
+export type CustomerAuth = { accessToken: string; expiresInSeconds: number; user: User };
+export type CustomerParchiRow = {
+  parchiId: number; shopName: string; shopSlug: string; status: string;
+  estimatedTotal: number | null; finalPayable: number | null; createdAt: string;
 };
-export type UdhaarLedger = { customers: CustomerBalance[]; entries: UdhaarEntry[]; totalOutstanding: number };
-
-export const getUdhaar = (token: string) => request<UdhaarLedger>("/api/udhaar", { token });
-export const addUdhaar = (token: string, body: { customerRef?: string; customerName?: string; customerPhone?: string; parchiOrderId?: number; amount: string; note?: string; overrideLimit?: boolean }) =>
-  request<UdhaarEntry>("/api/udhaar", { method: "POST", token, body });
-export const settleUdhaar = (token: string, id: number, amount: string) =>
-  request<UdhaarEntry>(`/api/udhaar/${id}/settle`, { method: "PATCH", token, body: { amount } });
-
-/**
- * Verified wa.me link: the server URL is used only if it is on https://wa.me/ with a digits-only path and its text decodes to the
- * plain share text; otherwise we rebuild it with encodeURIComponent. Never rendered as HTML.
- */
-export function safeWaMe(serverUrl: string | null, text: string, phone91?: string | null): string {
-  const fallback = `https://wa.me/${phone91 && /^91[6-9]\d{9}$/.test(phone91) ? phone91 : ""}?text=${encodeURIComponent(text)}`;
-  if (!serverUrl) return fallback;
-  const m = /^https:\/\/wa\.me\/(\d{0,15})\?text=([A-Za-z0-9%._~-]*)$/.exec(serverUrl);
-  if (!m) return fallback;
-  try {
-    return decodeURIComponent(m[2]) === text ? serverUrl : fallback;
-  } catch {
-    return fallback;
-  }
-}
+export const registerCustomer = (body: { name: string; phone: string; password: string }) =>
+  request<CustomerAuth>("/api/auth/customer/register", { method: "POST", body, credentials: "include" });
+export const loginCustomer = (phone: string, password: string) =>
+  request<CustomerAuth>("/api/auth/customer/login", { method: "POST", body: { phone, password }, credentials: "include" });
+export const myParchis = (token: string) => request<CustomerParchiRow[]>("/api/customer/parchis", { token });

@@ -14,6 +14,7 @@ import com.parchiflow.audit.AuditService;
 import com.parchiflow.parchi.ParchiService;
 import com.parchiflow.security.AuthUser;
 import com.parchiflow.web.ApiException;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,7 @@ class ParchiDeleteUnitTest {
 
     @Test
     void deleteSetsDeletedAtAndAuditsWithoutWritingUdhaar() {
+        when(jdbc.queryForList(anyString(), eq(String.class), anyLong(), anyLong())).thenReturn(List.of("ESTIMATED"));
         when(jdbc.update(anyString(), anyLong(), anyLong())).thenReturn(1);
         when(jdbc.queryForObject(anyString(), eq(Integer.class), anyLong())).thenReturn(2);
         service.delete(new AuthUser(8L, 3L, "SHOPKEEPER"), 42L, "203.0.113.9");
@@ -59,12 +61,12 @@ class ParchiDeleteUnitTest {
 
     @Test
     void missingOrForeignOrAlreadyDeletedIs404AndWritesNothing() {
-        when(jdbc.update(anyString(), anyLong(), anyLong())).thenReturn(0);
+        when(jdbc.queryForList(anyString(), eq(String.class), anyLong(), anyLong())).thenReturn(List.of());
         assertThatThrownBy(() -> service.delete(new AuthUser(1L, 2L, "SHOPKEEPER"), 99L, "127.0.0.1"))
                 .isInstanceOf(ApiException.class)
                 .extracting(ex -> ((ApiException) ex).status())
                 .isEqualTo(HttpStatus.NOT_FOUND);
         verifyNoInteractions(audit);
-        verify(jdbc, never()).queryForObject(anyString(), eq(Integer.class), anyLong());
+        verify(jdbc, never()).update(anyString(), anyLong(), anyLong());
     }
 }

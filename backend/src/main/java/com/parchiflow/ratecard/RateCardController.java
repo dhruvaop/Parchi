@@ -12,9 +12,9 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,10 +44,15 @@ public class RateCardController {
         return service.create(me, body, req.getRemoteAddr());
     }
 
-    @PutMapping("/{id}")
+    @RequestMapping(path = "/{id}", method = {RequestMethod.PUT, RequestMethod.PATCH})
     public RateCardItemDto update(@AuthenticationPrincipal AuthUser me, @PathVariable long id,
                                   @Valid @RequestBody RateCardItemRequest body, HttpServletRequest req) {
         return service.update(me, id, body, req.getRemoteAddr());
+    }
+
+    @GetMapping("/{id}/history")
+    public List<RateCardDtos.RateHistoryEntry> history(@AuthenticationPrincipal AuthUser me, @PathVariable long id) {
+        return service.history(me, id);
     }
 
     @DeleteMapping("/{id}")
