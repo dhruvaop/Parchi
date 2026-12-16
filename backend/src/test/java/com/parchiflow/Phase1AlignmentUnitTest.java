@@ -52,6 +52,9 @@ class Phase1AlignmentUnitTest {
         assertThat(text).contains("Content-Security-Policy=");
         assertThat(text).doesNotContain("Content-Security-Policy-Report-Only");
         assertThat(text).contains("img-src 'self' data: https://upload.wikimedia.org");
+        assertThat(text).contains("connect-src 'self' https://parchiflow-api.onrender.com");
+        assertThat(text).contains("sha256-kAApudxpTi9mfjlC9lC8ZaS9xFHU9/NLLbB173MU7SU=");
+        assertThat(text).doesNotContain("https://*.onrender.com");
     }
 
     @Test

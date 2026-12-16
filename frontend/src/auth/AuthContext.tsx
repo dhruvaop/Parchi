@@ -34,7 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     // No session hint means the visitor is anonymous. Do not call refresh: that POST is rejected and shows a 403.
-    if (!shouldRefreshSession(sessionStorage.getItem("pf_csrf"))) {
+    if (!shouldRefreshSession(localStorage.getItem("pf_csrf"))) {
       setReady(true);
       return;
     }
@@ -42,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((r) => {
         if (cancelled) return;
         if (!r) {
-          sessionStorage.removeItem("pf_csrf");
+          localStorage.removeItem("pf_csrf");
           return;
         }
         setSession({ token: r.accessToken, user: r.user, shop: r.shop });
@@ -75,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     logout: async () => {
       try { await logoutSession(); } catch { /* cookie may already be gone */ }
-      sessionStorage.removeItem("pf_csrf");
+      localStorage.removeItem("pf_csrf");
       setSession(null);
     },
     setShop: (shop) => setSession((s) => (s ? { ...s, shop } : s)),

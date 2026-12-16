@@ -145,7 +145,7 @@ GitHub secrets for that environment: `RENDER_DEPLOY_HOOK_URL`, `VERCEL_TOKEN`, `
 - Database role `parchi_app` is not the owner. It can change shop data, and it can only insert into `audit_logs`, `rate_history`, and `udhaar_records`. It cannot read `flyway_schema_history`.
 - CORS allows one exact origin. `*` is rejected at startup. Credentials are not allowed. The token is a Bearer header, held in memory.
 - Auth and public parchi routes are rate-limited per remote address. Forwarded-header spoofing does not mint new buckets.
-- The API sends an enforcing `Content-Security-Policy` of `default-src 'none'`. The SPA sends an enforcing `Content-Security-Policy` with `img-src 'self' data: https://upload.wikimedia.org`. Style attributes used by the shop-page drag handle are allowed with `style-src-attr 'unsafe-inline'`.
+- The API sends an enforcing `Content-Security-Policy` of `default-src 'none'`. The SPA sends an enforcing `Content-Security-Policy` with `img-src 'self' data: https://upload.wikimedia.org` and `connect-src` limited to `https://parchiflow-api.onrender.com`. `style-src` allows the Radix scroll-lock hash, and style attributes used by the shop-page drag handle are allowed with `style-src-attr 'unsafe-inline'`.
 - No database or JWT secret is shipped to the browser. `VITE_API_BASE_URL` is the public API origin, baked in at build time.
 
 ## Languages

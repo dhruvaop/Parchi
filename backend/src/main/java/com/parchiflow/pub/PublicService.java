@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -165,11 +166,21 @@ public class PublicService {
         String status = anyMissing ? "DRAFT" : "ESTIMATED";
         Long linked = guest ? customerUserId : null;
         // payment_status is NOT NULL, so the retained column is still written. It is not returned.
-        String parchiRef = ParchiRefs.allocate(jdbc, shop.id());
-        long orderId = insertReturningId(
-                "INSERT INTO parchi_orders (shop_id, customer_user_id, customer_name, customer_phone, raw_parchi_text, content_hash, guest_token_hash, "
-                        + "origin, status, payment_status, estimated_subtotal, version, parchi_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'UNPAID', ?, 0, ?)",
-                shop.id(), linked, name, phone, rawText, contentHash, tokenHash, guest ? "PUBLIC" : "SHOP", status, subtotal, parchiRef);
+        // Postgres holds pg_advisory_xact_lock for this shop. H2 retries if two submits still pick the same ref.
+        long orderId = 0;
+        String parchiRef = null;
+        for (int attempt = 0; attempt < 8; attempt++) {
+            parchiRef = ParchiRefs.allocate(jdbc, shop.id());
+            try {
+                orderId = insertReturningId(
+                        "INSERT INTO parchi_orders (shop_id, customer_user_id, customer_name, customer_phone, raw_parchi_text, content_hash, guest_token_hash, "
+                                + "origin, status, payment_status, estimated_subtotal, version, parchi_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'UNPAID', ?, 0, ?)",
+                        shop.id(), linked, name, phone, rawText, contentHash, tokenHash, guest ? "PUBLIC" : "SHOP", status, subtotal, parchiRef);
+                break;
+            } catch (DataIntegrityViolationException ex) {
+                if (attempt == 7 || !ParchiRefs.isRefCollision(ex)) throw ex;
+            }
+        }
 
         List<Long> lineIds = insertLines(orderId, priced);
         List<GuestLine> out = new ArrayList<>();

@@ -171,7 +171,7 @@ Set the §2 variables before the first deploy. `ALLOWED_ORIGIN` can be a tempora
 
 `frontend/vercel.json` rewrites every path except `/assets/*` to `/index.html`, so a missing hashed file returns 404 instead of the SPA shell. `/p/<shopSlug>` is client-side routing and does fall back to `index.html`.
 
-Headers on every path: enforcing `Content-Security-Policy` (`default-src 'none'`, `script-src 'self'`, `style-src 'self'`, `style-src-attr 'unsafe-inline'` for the shop-page drag handle, `img-src` is `'self' data: https://upload.wikimedia.org`, `connect-src 'self' https://*.onrender.com`, `font-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera, microphone, geolocation and payment disabled), and `Cross-Origin-Opener-Policy: same-origin`. The CSP does not mention `vercel.live`. `/assets/(.*)` is `Cache-Control: public, max-age=31536000, immutable`. Other paths are `Cache-Control: no-cache`.
+Headers on every path: enforcing `Content-Security-Policy` (`default-src 'none'`, `script-src 'self'`, `style-src 'self' 'sha256-kAApudxpTi9mfjlC9lC8ZaS9xFHU9/NLLbB173MU7SU='` for the Radix scroll lock, `style-src-attr 'unsafe-inline'` for the shop-page drag handle, `img-src` is `'self' data: https://upload.wikimedia.org`, `connect-src 'self' https://parchiflow-api.onrender.com`, `font-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera, microphone, geolocation and payment disabled), and `Cross-Origin-Opener-Policy: same-origin`. The CSP does not mention `vercel.live`. `/assets/(.*)` is `Cache-Control: public, max-age=31536000, immutable`. Other paths are `Cache-Control: no-cache`.
 
 | Setting | Value |
 |---|---|
@@ -186,7 +186,7 @@ Headers on every path: enforcing `Content-Security-Policy` (`default-src 'none'`
 
 Do not install the Neon integration. After the first production deployment, set Render `ALLOWED_ORIGIN` to that exact origin (for example `https://<project>.vercel.app`) and redeploy the API. A later change to `VITE_API_BASE_URL` needs a new Production build.
 
-`connect-src` still allows `https://*.onrender.com`. Narrow it to the exact API origin when that host is fixed.
+`connect-src` is exactly `https://parchiflow-api.onrender.com`, the production API. A different Render hostname needs that directive updated before the browser will call it. `style-src` also allows the Radix scroll-lock hash `sha256-kAApudxpTi9mfjlC9lC8ZaS9xFHU9/NLLbB173MU7SU=`.
 
 ## 6. Checks after deploy
 

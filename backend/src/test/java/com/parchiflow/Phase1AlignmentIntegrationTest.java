@@ -8,7 +8,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -105,5 +113,32 @@ class Phase1AlignmentIntegrationTest {
                 String.class);
         assertThat(nullable).isEqualTo("NO");
         assertThat(jdbc.queryForObject("SELECT payment_status FROM parchi_orders WHERE id = ?", String.class, id)).isEqualTo("UNPAID");
+    }
+
+    @Test
+    void parallelSubmitsToOneShopGetDistinctRefs() throws Exception {
+        JsonNode reg = TestData.register(mvc, TestData.registerBody(TestData.phone()));
+        long rice = TestData.item(mvc, reg, "Race Rice", "KG", "40.00").get("id").asLong();
+        String slug = reg.get("shop").get("shopSlug").asText();
+        String body = TestData.JSON.writeValueAsString(TestData.parchi(TestData.line(rice, "WEIGHT", "1", "KG", "one")));
+        int n = 8;
+        ExecutorService pool = Executors.newFixedThreadPool(n);
+        try {
+            List<Future<String>> futures = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                futures.add(pool.submit(() -> {
+                    var result = mvc.perform(post("/api/public/shops/" + slug + "/parchis")
+                                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                            .andReturn().getResponse();
+                    assertThat(result.getStatus()).isEqualTo(201);
+                    return TestData.JSON.readTree(result.getContentAsString()).get("parchiRef").asText();
+                }));
+            }
+            Set<String> refs = new HashSet<>();
+            for (Future<String> future : futures) refs.add(future.get(30, TimeUnit.SECONDS));
+            assertThat(refs).hasSize(n);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

@@ -48,7 +48,7 @@ async function request<T>(path: string, opts: { method?: string; body?: unknown;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`; // access token lives in React memory only
   if (opts.credentials === "include") {
-    const csrf = sessionStorage.getItem("pf_csrf");
+    const csrf = localStorage.getItem("pf_csrf");
     if (csrf) headers["X-XSRF-TOKEN"] = csrf;
   }
   let res: Response;
@@ -72,7 +72,7 @@ async function request<T>(path: string, opts: { method?: string; body?: unknown;
     /* empty or non-JSON body */
   }
   const csrf = res.headers.get("X-XSRF-TOKEN");
-  if (csrf) sessionStorage.setItem("pf_csrf", csrf);
+  if (csrf) localStorage.setItem("pf_csrf", csrf);
   if (!res.ok) {
     const msg = typeof data === "object" && data !== null && typeof (data as { message?: unknown }).message === "string"
       ? (data as { message: string }).message
@@ -101,7 +101,7 @@ export async function refreshSession(): Promise<RefreshResponse | null> {
   let res: Response;
   try {
     const headers: Record<string, string> = { Accept: "application/json" };
-    const csrf = sessionStorage.getItem("pf_csrf");
+    const csrf = localStorage.getItem("pf_csrf");
     if (csrf) headers["X-XSRF-TOKEN"] = csrf;
     res = await fetch(`${BASE}/api/auth/refresh`, {
       method: "POST",
@@ -110,7 +110,7 @@ export async function refreshSession(): Promise<RefreshResponse | null> {
       cache: "no-store",
     });
     const next = res.headers.get("X-XSRF-TOKEN");
-    if (next) sessionStorage.setItem("pf_csrf", next);
+    if (next) localStorage.setItem("pf_csrf", next);
   } catch {
     return null;
   }
