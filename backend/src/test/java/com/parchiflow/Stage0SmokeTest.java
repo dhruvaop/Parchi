@@ -40,7 +40,8 @@ class Stage0SmokeTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.app").value("ParchiFlow"))
-                .andExpect(jsonPath("$.stage").value(4));
+                .andExpect(jsonPath("$.stage").value(4))
+                .andExpect(jsonPath("$.commit").doesNotExist());
     }
 
     @Test

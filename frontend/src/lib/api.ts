@@ -1,6 +1,7 @@
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 
-export type Health = { status: string; app: string; stage: number };
+/** `commit` is set on Render from `RENDER_GIT_COMMIT`. Local responses omit it. */
+export type Health = { status: string; app: string; stage: number; commit?: string };
 export type User = { id: number; ownerName: string; phone: string | null; email: string | null; role: string };
 export type Shop = {
   id: number;

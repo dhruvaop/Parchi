@@ -156,9 +156,9 @@ The process binds `${PORT:-8080}`. `backend/.dockerignore` excludes `target/`, `
 | Region | Singapore |
 | Instance | Free (512 MB) |
 | Health check | `/api/public/health` (no database call) |
-| Auto-deploy | On the linked branch |
+| Auto-deploy | Off. GitHub Actions deploys the tested commit (§9). |
 
-Set the §2 variables before the first deploy. `ALLOWED_ORIGIN` can be a temporary exact origin until the Vercel production URL exists; update it and redeploy. Migrate (§3.1) before the first deploy and before any deploy that adds a migration. Render does not migrate.
+Set the §2 variables before the first deploy. `ALLOWED_ORIGIN` can be a temporary exact origin until the Vercel production URL exists; update it and redeploy. Migrate (§3.1) before the first deploy and before any deploy that adds a migration. Render does not migrate. Leave Auto-Deploy Off. On Commit and After CI Checks Pass each start a deploy beside the hook in §9.
 
 ## 5. Frontend — Vercel
 
@@ -173,7 +173,8 @@ Headers on every path: `Content-Security-Policy-Report-Only` (`default-src 'none
 | Node.js | 22 |
 | Build | `npm run build` |
 | Output | `dist` |
-| Production env | `VITE_API_BASE_URL=https://<backend>.onrender.com` only |
+| Production env | `VITE_API_BASE_URL=https://parchiflow-api.onrender.com` only |
+| Git deploys of `main` | Off. `frontend/vercel.json` sets `git.deploymentEnabled.main` to false (§9). |
 | Deployment Protection | On for previews |
 
 Do not install the Neon integration. After the first production deployment, set Render `ALLOWED_ORIGIN` to that exact origin (for example `https://<project>.vercel.app`) and redeploy the API. A later change to `VITE_API_BASE_URL` needs a new Production build.
@@ -187,6 +188,8 @@ API=https://<backend>.onrender.com
 WEB=https://<project>.vercel.app
 curl -i "$API/api/public/health"
 # 200 {"status":"UP","app":"ParchiFlow","stage":4}
+# On Render the body also has "commit": "<40-char SHA of the running deploy>".
+# Local and tests omit commit. Do not set RENDER_GIT_COMMIT yourself; Render sets it.
 curl -i -X OPTIONS "$API/api/auth/login" \
   -H "Origin: $WEB" -H "Access-Control-Request-Method: POST" \
   -H "Access-Control-Request-Headers: content-type,authorization"
@@ -210,7 +213,7 @@ In the browser: register and login without CORS errors, the creator card loads, 
 
 ## 7. Rollback
 
-**Render.** Deploys → a previous successful deploy → Rollback. On the Free plan that is limited to the two most recent previous deploys, and a dashboard rollback disables auto-deploy. Render does not revert env var edits.
+**Render.** Deploys → a previous successful deploy → Rollback. On the Free plan that is limited to the two most recent previous deploys, and a dashboard rollback disables auto-deploy. Auto-deploy is already Off (§9). The next successful run of the Deploy workflow ships the tip of `main` again, which replaces a rollback. Render does not revert env var edits.
 
 **Vercel.** Project → Deployments → the previous production deployment → Promote to Production. That restores the build, including the `VITE_API_BASE_URL` baked into it. Do not promote a preview deployment that was built without the Production variable.
 
@@ -235,3 +238,48 @@ pg_dump "postgresql://<owner-role>@<endpoint>.ap-southeast-1.aws.neon.tech/<dbna
 ```
 
 Provider limits were checked against Render, Neon, and Vercel documentation on 14 December 2026 and can change.
+
+## 9. Continuous delivery
+
+Pushes to `main` run the CI workflow (H2 tests, Postgres 18 tests, frontend build). When that run succeeds, the Deploy workflow deploys that commit to Render and to Vercel production, then smoke-checks both. Pull requests run CI only. Vercel still builds a preview of the pull-request branch through its Git integration.
+
+Deploy runs one at a time (`concurrency` group `production-deploy`, `cancel-in-progress: false`). A newer commit already on `main` causes the older run to skip rather than roll production back. Actions → Deploy → Run workflow, on `main`, is the manual path: it re-runs the test suite, then deploys. Any other branch fails that workflow and does not deploy.
+
+### Why it is split this way
+
+- **Render is a deploy hook, and Auto-Deploy is Off.** After CI Checks Pass treats a skipped check as passed, and a smoke-check job in the same check suite is still running while Render is deciding. The hook deploys the SHA CI tested (`ref` on the hook URL). Render turns Auto-Deploy off when a deploy hook deploys a specific commit; set it to Off yourself before the first run so the git push does not start a second deploy.
+- **Vercel production is the CLI. Previews stay on Git.** `git.deploymentEnabled.main` is `false`, so a push to `main` does not start a Git production deployment. Other branches still do. Unspecified branches default to enabled, and a pull request deploys its head branch, not `main`. The CLI builds with the Production environment variables already on the Vercel project. `VITE_API_BASE_URL` is not copied to GitHub.
+- **The deploy workflow is the file on `main`.** `workflow_run` uses that file, so a pull request cannot change the deploy steps or read the production environment's secrets.
+- **Smoke checks wait until the new process is serving.** Render keeps the previous instance up until the new one is healthy, so HTTP 200 can be the old build. `/api/public/health` adds `commit` from `RENDER_GIT_COMMIT`. Deploy polls for up to 20 minutes for `status` `UP` and that commit. That budget is the Docker build plus a free-instance cold start (about 1–2 minutes once the process is starting). The frontend poll waits until `GET /` returns 200 and the HTML contains `ParchiFlow`.
+
+Application runtime secrets stay on Render. Do not put `JWT_SECRET`, `DB_URL`, `DB_USER`, or `DB_PASSWORD` in GitHub or on Vercel.
+
+### Before the first production run
+
+Do this before merging the workflow, or the merge commit is deployed by the host and again by Actions.
+
+1. GitHub → Settings → Environments → New environment → name it `production`. Do not add required reviewers. A reviewer pauses the deploy until a person approves it.
+2. On that environment, add the four secrets below. Environment secrets are the ones the Deploy jobs see (`environment: production`).
+3. Render → `parchiflow-api` → Settings → Build & Deploy → Auto-Deploy → **Off**.
+4. Leave the Vercel Git connection in place. Production deploys of `main` stop because of `frontend/vercel.json`, which is on the commit you merge. Do not add a Vercel deploy hook for `main`.
+
+| GitHub secret | What to store |
+|---|---|
+| `RENDER_DEPLOY_HOOK_URL` | Render → `parchiflow-api` (`srv-dcgdhps9v7es7396hcag`) → Settings → Deploy → Deploy Hook. The URL only. Do not append `ref`; the workflow does. If you regenerate the hook, update this secret. |
+| `VERCEL_TOKEN` | Vercel → Account Settings → Tokens. A token that can deploy the `parchiflow` project. If the token form can limit scope to that project, use that limit. |
+| `VERCEL_ORG_ID` | `team_1i8WjLlm46s1S0ih7lEg7843` |
+| `VERCEL_PROJECT_ID` | `prj_JPZ6y7vZF5MCzXHblsKPpPWzjTzw` |
+
+`VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` identify the team and the project. They are stored as secrets so the workflow does not hard-code them. They are not application secrets.
+
+| Dashboard | Set it to |
+|---|---|
+| Render Auto-Deploy | **Off**. Not On Commit. Not After CI Checks Pass. |
+| Render health check | `/api/public/health` (unchanged). |
+| Render env vars | Unchanged. The workflow does not set them. |
+| Vercel Git | Stays connected, so pull requests keep preview deployments. |
+| Vercel production branch | `main`. |
+| Vercel `VITE_API_BASE_URL` | Production only. `https://parchiflow-api.onrender.com`. Not a GitHub secret. |
+| Vercel Deployment Protection | On for Preview. Production stays public so the smoke check can request `/`. |
+
+The Deploy workflow's permissions are `contents: read`. It does not request an OIDC token. Vercel CLI `69.2.0` is installed in the job and reads `VERCEL_TOKEN` from the environment; the workflow does not pass `--token`. The commands run at the repository root so the project's Root Directory (`frontend`) from `vercel pull` is applied once. `vercel build --prod` then `vercel deploy --prebuilt --prod` uploads that build. There is no second production build from Git.

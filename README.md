@@ -1,103 +1,161 @@
-# ParchiFlow (local simulation)
+# ParchiFlow
 
-Fast digital *parchi* (shopping slip) for kirana shops — Daily Rate Card → Customer/Shopkeeper Parchi (Hinglish shorthand) → Weigh-In (Estimate → Final) → 1-tap `wa.me` share → simple Udhaar.
+Fast digital parchi for kirana shops: a daily rate card, a customer slip in twelve Indian languages, weigh-in reconciliation, an udhaar ledger, and a one-tap WhatsApp share.
 
-**Creator:** Dhruva Bhattacharya — https://github.com/dhruvaop
-**Deadline:** 28 December 2026 (lean MVP scope-lock). **Current stage:** 4 — final Stage 4 MVP: auth & shop setup, rate card, public customer parchi, 12-language deterministic shorthand parser, parchi queue + weigh-in reconciliation, UTF-8 `wa.me` share and simple udhaar.
+[![CI](https://github.com/dhruvaop/Parchi/actions/workflows/ci.yml/badge.svg)](https://github.com/dhruvaop/Parchi/actions/workflows/ci.yml)
+[![Deploy](https://github.com/dhruvaop/Parchi/actions/workflows/deploy.yml/badge.svg)](https://github.com/dhruvaop/Parchi/actions/workflows/deploy.yml)
+
+**Live:** [parchiflow-virid.vercel.app](https://parchiflow-virid.vercel.app) · [API health](https://parchiflow-api.onrender.com/api/public/health)
+
+## What it is
+
+A parchi is the slip a kirana counter writes for loose goods. ParchiFlow is that slip as a small web app. The shopkeeper keeps today's rates. A customer opens `/p/<shopSlug>` and builds an estimate with no account, by picking items or by typing shorthand. The counter weighs the goods, reconciles the estimate to the scale, and opens the final slip in WhatsApp. Credit stays in a simple udhaar ledger on the same shop.
+
+The language list is English, Hinglish, Hindi, Bengali, Marathi, Tamil, Telugu, Gujarati, Kannada, Malayalam, Punjabi, and Odia. Parsing is a deterministic dictionary, not a model call.
+
+## Features
+
+- Shopkeeper registration and login (Indian mobile or email), one shop, public slug.
+- Rate card for `KG`, `G`, `L`, `ML`, `PCS`, and `PKT`, with soft delete and a rate history.
+- Public customer parchi. The guest token is returned once and stored only as a SHA-256 hash.
+- Shorthand parser for the twelve languages (98 corpus cases in the backend tests).
+- Parchi queue, walk-in bill, and weigh-in reconciliation. A stale version or an edit after finalizing returns 409.
+- `wa.me` share. The server builds the URL (UTF-8 text, digits-only phone). The client uses that URL when it decodes back to the same text.
+- Udhaar ledger: append-only rows, a server-computed balance, settlement, and a limit check.
+- The same twelve languages in the UI. The access token is kept in memory; a reload signs the user out.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  browser[Browser]
+  web[Vercel frontend]
+  api[Render Spring Boot API]
+  db[Neon Postgres 18 Singapore]
+  browser --> web
+  web -->|HTTPS| api
+  api -->|JDBC TLS, role parchi_app| db
+```
+
+The browser talks only to the SPA and the API. Flyway migrations run from a laptop as the database owner. The API uses the least-privilege role `parchi_app`. Region is Singapore (`aws-ap-southeast-1`) for both Render and Neon. Postgres is 18.
+
+## Tech stack
+
+| | |
+|---|---|
+| Frontend | React 18, Vite 8, TypeScript, Tailwind CSS 4, Node 22 |
+| Backend | Java 21, Spring Boot 3.5.16, Spring Security, Flyway 11.20.3, Maven |
+| Local data | H2 in PostgreSQL mode |
+| CI and production data | PostgreSQL 18 |
+| Hosts | Vercel (SPA), Render (Docker API), Neon (database) |
+
+## Repository
 
 ```
-parchiflow-local/
-├── backend/    Spring Boot 3.5 · Java 21 · Maven · Flyway · JdbcTemplate · H2 locally, PostgreSQL in production
-├── frontend/   React 18 · Vite · TypeScript · Tailwind v4 · shadcn/ui (Radix) · 12-language i18n shell
-├── docs/DEPLOYMENT.md
-├── .env.example
-└── README.md
+backend/     Spring Boot API, Dockerfile, Flyway V1–V6
+frontend/    React SPA
+docs/        DEPLOYMENT.md and design notes
+.github/     CI and the production deploy workflow
 ```
 
-## Prerequisites
-Java 21+, Maven 3.9+, Node 22 (Vite also accepts Node 20.19+). Local runs and `mvn test` use H2 in PostgreSQL mode. Postgres is not required on a laptop; CI also runs the same backend tests against PostgreSQL 18.
+## Local development
 
-## 1. Configure env (never commit `.env`)
+Java 21 or newer, Maven 3.9 or newer, and Node 22 (Vite also accepts Node 20.19 or newer). Postgres is optional.
+
+### Environment
+
+Copy the example and set `JWT_SECRET` to at least 32 random characters. The process refuses a blank, short, or placeholder secret, and it refuses `ALLOWED_ORIGIN=*`.
+
 ```bash
 cp .env.example .env
-# put a real random secret (>= 32 chars) in JWT_SECRET:
 sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 48)|" .env
 ```
-The backend **refuses to start** if `JWT_SECRET` is blank, < 32 chars, or a placeholder, or if `ALLOWED_ORIGIN` is `*`.
 
-## 2. Backend (http://localhost:8080)
+Names only. Values stay in `.env`, which is gitignored. The committed examples are `backend/.env.example` and `frontend/.env.example`.
+
+| Name | Where |
+|---|---|
+| `JWT_SECRET` | Backend. Required outside tests. |
+| `ALLOWED_ORIGIN` | Backend. One exact origin. Local default is the Vite origin. |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Backend. Unset or the H2 URL in `.env.example` for local development. |
+| `AI_ENABLED` | Backend. Leave false. |
+| `SWAGGER_ENABLED` | Backend. Off unless `SPRING_PROFILES_ACTIVE` is `local` or `dev`. |
+| `AUTH_RATE_LIMIT_PER_MINUTE` | Backend. |
+| `PUBLIC_PARCHI_PER_IP_PER_MINUTE`, `PUBLIC_PARCHI_PER_SHOP_PER_MINUTE` | Backend. |
+| `VITE_API_BASE_URL` | Frontend. Leave empty locally so Vite proxies `/api`. |
+
+Production names (`SPRING_PROFILES_ACTIVE`, `SPRING_FLYWAY_ENABLED`, and the pool settings) are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+### Backend
+
+From `backend/`, with the repo-root `.env` loaded (Spring does not read `.env` itself):
+
 ```bash
 cd backend
-set -a; source ../.env; set +a        # Spring does not read .env by itself
+set -a; source ../.env; set +a
 mvn spring-boot:run
-# or: mvn package && java -jar target/parchiflow-backend.jar
-curl -i http://localhost:8080/api/public/health   # {"status":"UP","app":"ParchiFlow","stage":4}
 ```
-Tests (all stages: Flyway V1–V6, security headers, CORS, JWT, rate limits, 16 KB cap, rate card, public parchi, 98-case multilingual parser corpus, reconcile, udhaar, wa.me):
+
+Health check: `curl -i http://localhost:8080/api/public/health` returns 200 and `{"status":"UP","app":"ParchiFlow","stage":4}`. Local responses have no `commit` field. Packaged run: `mvn package` then `java -jar target/parchiflow-backend.jar`.
+
+### Frontend
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+The dev server is `http://localhost:5173` and proxies `/api` to `http://localhost:8080`. `npm run build` is `tsc -b` and `vite build`.
+
+### Optional local Postgres
+
+H2 is the default. For Postgres 18, start a server yourself and set `DB_URL`, `DB_USER`, and `DB_PASSWORD` to it. Leave `SPRING_PROFILES_ACTIVE` unset: the `prod` profile requires `sslmode=verify-full` and does not run Flyway. The default profile runs Flyway on startup (V1–V6). CI's Postgres service in `.github/workflows/ci.yml` is the same major version.
+
+## Testing
+
+Backend, H2 (does not read `DB_URL`):
+
 ```bash
 cd backend && mvn test
 ```
-`mvn test` uses in-memory H2. The test profile reads `TEST_DB_URL` / `TEST_DB_USER` / `TEST_DB_PASSWORD` only, so exported production `DB_URL` credentials are ignored. CI sets those `TEST_DB_*` variables for PostgreSQL 18.
-Swagger UI is **off** by default; enable locally with `SPRING_PROFILES_ACTIVE=local SWAGGER_ENABLED=true` → `/swagger-ui/index.html` (startup fails if it is enabled without the `local`/`dev` profile).
 
-## 3. Frontend (http://localhost:5173)
+The same suite against Postgres uses `TEST_DB_URL`, `TEST_DB_USER`, and `TEST_DB_PASSWORD` only. CI sets those for Postgres 18. Exported production `DB_*` values are ignored by the test profile.
+
+Frontend CI is the production build, not a separate test runner:
+
 ```bash
-cd frontend
-npm install
-npm run dev            # /api is proxied to http://localhost:8080
-npm run build          # typecheck + production build
-npm audit --audit-level=high
+cd frontend && npm ci && npm run build
 ```
 
-## Stage 1 API (solo SHOPKEEPER)
-| Method & path | Auth | Notes |
-|---|---|---|
-| `POST /api/auth/register` | public | `phone` (10-digit IN mobile) or `email`, `password` ≥ 8 (BCrypt cost 12), `ownerName`, `shopName`, optional `shopSlug`, `whatsappPhone` → `201 {accessToken, expiresInSeconds, user, shop}` |
-| `POST /api/auth/login` | public | `identifier` (phone/email) + `password`; uniform `401`; 5 failures ⇒ 15-min lock |
-| `GET/PUT /api/shop/me` | Bearer | own shop only (identity = JWT `sub` → DB; no `{shopId}` in the path/body) |
+`mvn test` includes the 98-case multilingual parser corpus, auth, rate card, public parchi, reconciliation, udhaar, CORS, JWT, rate limits, and the 16 KB body cap.
 
-Register/login are limited to 10 requests/min/IP each (`AUTH_RATE_LIMIT_PER_MINUTE`) → `429` + `Retry-After`.
-The frontend keeps the JWT **in memory only** (reload = signed out; no refresh token in the MVP).
+## CI/CD
 
-## Stage 2 API (rate card + public customer parchi)
-| Method & path | Auth | Notes |
-|---|---|---|
-| `GET/POST /api/rate-card`, `PUT/DELETE /api/rate-card/{id}` | Bearer (`SHOPKEEPER`) | scoped by `shop_id` from the DB principal; foreign ids → `404`; `DELETE` = soft delete (`active=false`); rate changes append to `rate_history`; units `KG,G,L,ML,PCS,PKT`; duplicate name → `409` |
-| `GET /api/public/shops/{slug}` | public | shop metadata + active items; unknown slug → `404` |
-| `POST /api/public/shops/{slug}/parchis` | public | max 50 lines, server-side BigDecimal `HALF_UP` pricing; `201` returns `guestToken` **once**; 20/min/IP + 60/min/shop → `429` + `Retry-After` |
-| `GET /api/public/parchis/{id}` | public + `X-Parchi-Token` | missing/wrong token or unknown id → uniform `404` |
+Every pull request and every push to `main` runs `.github/workflows/ci.yml`: backend tests on H2, backend tests on Postgres 18, and the frontend build. Actions are pinned by commit SHA. Workflow permissions are `contents: read`.
 
-- All JSON bodies are capped at **16 KB** (`413` in the standard error envelope, enforced before controller parsing, also for chunked bodies).
-- Guest token = 256-bit `SecureRandom`, URL-safe; only its SHA-256 hex is stored (`parchi_orders.guest_token_hash`); compared with `MessageDigest.isEqual`; never logged.
-- Rate limits key on the remote address only (`X-Forwarded-For` is ignored); in-memory, single node.
-- Audit events added: `RATE_ITEM_CREATED`, `RATE_ITEM_UPDATED`, `RATE_ITEM_DELETED`, `PARCHI_SUBMITTED` (no PII/tokens).
-- Frontend: Rate Card tab on the dashboard (with copyable `/p/<shopSlug>` link) and the zero-login customer builder at `/p/:shopSlug` (client-side pathname routing; the dev server and any static host must fall back to `index.html`). 12 UI languages (196 keys each, `frontend/src/i18n/messages.json`). The guest token lives in component memory only.
+A successful CI run on a push to `main` starts `.github/workflows/deploy.yml`. That workflow deploys the API with a Render deploy hook and the frontend with the Vercel CLI, then waits until the API health check reports `UP` for that commit and the site `/` returns 200. Pull requests do not deploy production. They still get a Vercel preview from the Git integration. `frontend/vercel.json` turns off Git deployments of `main` so production is not deployed twice.
 
-## Stage 3 + 4 API (parser, parchi queue, weigh-in, wa.me, udhaar)
-| Method & path | Auth | Notes |
-|---|---|---|
-| `POST /api/public/shops/{slug}/parchis/parse` | public | `{rawText}` ≤ 2000 chars; deterministic 12-language parser (no AI); 20/min/IP + 60/min/shop (own buckets) |
-| `POST /api/parchis/parse` | `SHOPKEEPER` | same parser against the caller's own rate card |
-| `GET /api/parchis?status=&page=&size=` · `GET /api/parchis/{id}` · `POST /api/parchis` | `SHOPKEEPER` | queue (newest first), detail with `shareText` + `whatsappShareUrl`, walk-in/quick-bill (origin `SHOP`) |
-| `PUT /api/parchis/{id}/reconcile` | `SHOPKEEPER` | `{version, finalize?, paymentMode?, lines:[{lineId, actualQty, actualUnit, lineStatus, overrideUnitRate?, substitutedItemId?, substitutionNote?}]}`; stale `version` or edits after finalization → `409`; missing rate on finalize → `422` |
-| `GET /api/udhaar` · `POST /api/udhaar` · `PATCH /api/udhaar/{id}/settle` | `SHOPKEEPER` | append-only ledger; server-computed `balance_after`; over-settlement → `422`; limit (`udhaar_default_limit`) → `422` unless `overrideLimit` |
+The Deploy jobs use the GitHub environment `production` and do not overlap (`concurrency`, `cancel-in-progress: false`). Actions → Deploy → Run workflow on `main` re-runs the tests and deploys if you need a manual run.
 
-- Parser dictionary: `backend/src/main/resources/parser/multilang_dictionary.json` (digits for 9 Indic scripts, fractions/modifiers, units, budget regexes, 60 staples / 1,485 aliases). NFC → control-char strip → wa.me unwrap → digit folding → split → budget → longest alias n-gram → quantity/unit.
-- `wa.me` links use `UriUtils.encode(text, UTF_8)` (RFC 3986: `%20`, `%0A`, `+`→`%2B`), text capped at 1,500 chars on a line boundary, phone path digits-only (`91` + valid 10-digit mobile) or omitted. The frontend only uses the server URL after checking it decodes to the plain `shareText`; otherwise it rebuilds with `encodeURIComponent`.
-- Money `DECIMAL(10,2)`, quantities `DECIMAL(10,3)`, `HALF_UP`, one rounding per line; `unit_rate_snapshot` (+ `rate_unit_snapshot`, V5) is frozen at submission and only replaced for `SUBSTITUTED` lines or a first-time `overrideUnitRate` on a missing-rate line.
-- Audit: `PARCHI_RECONCILED`, `PARCHI_FINALIZED`, `UDHAAR_DEBIT`, `UDHAAR_SETTLED`.
+GitHub secrets for that environment: `RENDER_DEPLOY_HOOK_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. The dashboard toggles (Render Auto-Deploy Off, Vercel Git left connected) and the exact values to copy are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Runtime secrets stay on Render.
 
-## Security baseline (Stage 0–4)
-- Secrets only via env / gitignored `.env`; fail-fast startup validation.
-- Stateless sessions, no cookies; CSRF disabled **deliberately** (Bearer-only MVP); exact-origin CORS (no `*`, no credentials).
-- Headers: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, strict CSP, `Cache-Control: no-store`.
-- Public routes are exact: `GET /api/public/health`, `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/public/shops/{slug}`, `POST /api/public/shops/{slug}/parchis`, `POST /api/public/shops/{slug}/parchis/parse`, `GET /api/public/parchis/{id}`. Every other `/api/**` needs a Bearer JWT (HS256 pinned; `exp` required; `role` allowlist `SHOPKEEPER`; numeric `sub`; user + shop re-read from the DB); everything non-`/api` is denied.
-- `audit_logs` (append-only; insert-only service) records `AUTH_REGISTER`, `AUTH_LOGIN_SUCCESS`, `AUTH_LOGIN_FAILED`, `AUTH_LOCKOUT`, `SHOP_UPDATED`.
-- `spring.flyway.clean-disabled=true`; `ALLOWED_ORIGIN` is trimmed and must be a bare `http(s)://host[:port]` (one origin; `*.vercel.app` is rejected).
-- Errors are `{timestamp,status,error,message,path}` — no stack traces. Unknown JSON fields are rejected.
-- Flyway owns the schema (`ddl-auto: validate`), migrations `V1`–`V6`. `shop_slug` is the public key; guest tokens are stored hash-only.
-- `AI_ENABLED=false` by default.
-- Production (`SPRING_PROFILES_ACTIVE=prod`) requires a `jdbc:postgresql:` `DB_URL`, disables Flyway unless `SPRING_FLYWAY_ENABLED=true`, and leaves Swagger off. There is no seed migration or startup loader: after migrate, create the first shopkeeper with `POST /api/auth/register`.
+## Security
 
-## Production
-Neon Postgres **18** in Singapore (`aws-ap-southeast-1`, project `rough-tooth-51155832`, direct host, `sslmode=verify-full`, runtime role `parchi_app`), the API on Render, the SPA on Vercel. H2 stays the local and default test database. Env vars, the laptop migration, the `parchi_app` grants, and Vercel settings: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- Database role `parchi_app` is not the owner. It can change shop data, and it can only insert into `audit_logs`, `rate_history`, and `udhaar_records`. It cannot read `flyway_schema_history`.
+- CORS allows one exact origin. `*` is rejected at startup. Credentials are not allowed. The token is a Bearer header, held in memory.
+- Auth and public parchi routes are rate-limited per remote address. Forwarded-header spoofing does not mint new buckets.
+- The API sends an enforcing `Content-Security-Policy` of `default-src 'none'`. The SPA sends `Content-Security-Policy-Report-Only` (`img-src 'self' data:`, `connect-src` still includes `https://*.onrender.com` until that policy is enforced).
+- No database or JWT secret is shipped to the browser. `VITE_API_BASE_URL` is the public API origin, baked in at build time.
+
+## Languages
+
+UI strings: `frontend/src/i18n/messages.json` (one object per language, same keys). Parser dictionary: `backend/src/main/resources/parser/multilang_dictionary.json`. The product name and the name Dhruva Bhattacharya are not translated.
+
+## Roadmap
+
+The deployed app is the Stage 4 MVP above. Deliberately out of this cut: model-based parsing (`AI_ENABLED` stays false), refresh tokens, more than one shop per owner, and rate-limit state shared across instances. Before the SPA content-security policy is enforced, `connect-src` has to name the exact API origin.
+
+## Creator
+
+Created by Dhruva Bhattacharya — https://github.com/dhruvaop
