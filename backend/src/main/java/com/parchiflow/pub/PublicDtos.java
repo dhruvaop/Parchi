@@ -57,10 +57,10 @@ public final class PublicDtos {
 
     public record GuestParchiCreated(long parchiId, long id, String guestToken, String status, BigDecimal estimatedTotal,
                                      BigDecimal estimatedSubtotal, List<String> warnings,
-                                     List<GuestLine> lines, OffsetDateTime createdAt) {}
+                                     List<GuestLine> lines, OffsetDateTime createdAt, String parchiRef) {}
 
     /** Read-only guest view. Never contains the token, the customer's phone, or a payment status. */
     public record GuestParchiView(long parchiId, String shopName, String shopSlug, String upiId, String customerName, String status,
                                   BigDecimal estimatedTotal, BigDecimal finalPayable,
-                                  List<GuestLine> lines, OffsetDateTime createdAt) {}
+                                  List<GuestLine> lines, OffsetDateTime createdAt, String parchiRef) {}
 }

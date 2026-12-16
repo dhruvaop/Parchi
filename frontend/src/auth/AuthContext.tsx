@@ -4,6 +4,7 @@ import {
   type RegisterInput, type Shop, type User,
 } from "@/lib/api";
 import { LANGUAGES, useI18n, type LangCode } from "@/i18n";
+import { shouldRefreshSession } from "@/auth/sessionHint";
 
 /** Access token lives in React state only. The refresh cookie is what survives a reload. */
 export type Session = { token: string; user: User; shop: Shop | null };
@@ -32,9 +33,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
+    // No session hint means the visitor is anonymous. Do not call refresh: that POST is rejected and shows a 403.
+    if (!shouldRefreshSession(sessionStorage.getItem("pf_csrf"))) {
+      setReady(true);
+      return;
+    }
     refreshSession()
       .then((r) => {
-        if (cancelled || !r) return;
+        if (cancelled) return;
+        if (!r) {
+          sessionStorage.removeItem("pf_csrf");
+          return;
+        }
         setSession({ token: r.accessToken, user: r.user, shop: r.shop });
         applyShopLanguage(r.shop);
       })
@@ -65,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     logout: async () => {
       try { await logoutSession(); } catch { /* cookie may already be gone */ }
+      sessionStorage.removeItem("pf_csrf");
       setSession(null);
     },
     setShop: (shop) => setSession((s) => (s ? { ...s, shop } : s)),

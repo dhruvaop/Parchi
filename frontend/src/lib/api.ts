@@ -9,6 +9,8 @@ export type Shop = {
   address: string | null;
   defaultLanguage: string;
   upiId: string | null;
+  roundOffMode: string;
+  varianceThresholdPct: number;
 };
 export type AuthResponse = { accessToken: string; expiresInSeconds: number; user: User; shop: Shop };
 
@@ -28,6 +30,8 @@ export type ShopUpdateInput = {
   address: string | null;
   defaultLanguage: string;
   upiId?: string | null;
+  roundOffMode?: string | null;
+  varianceThresholdPct?: number | null;
 };
 
 /** Error with the HTTP status; `message` is server text (plain string — render only as a text node). */
@@ -279,6 +283,7 @@ export function parsedToLine(p: ParsedLine): GuestLineInput {
 export type ParchiSummary = {
   id: number; customerName: string | null; customerPhone: string | null; origin: string; status: string;
   estimatedSubtotal: number | null; finalPayable: number | null; lineCount: number; version: number; createdAt: string;
+  parchiRef: string;
 };
 export type ParchiLine = {
   id: number; rateCardItemId: number | null; canonicalName: string | null; rawLineText: string | null; requestedType: RequestedType;
@@ -289,9 +294,11 @@ export type ParchiDetail = {
   id: number; shopName: string; upiId: string | null; customerName: string | null; customerPhone: string | null; origin: string; status: string;
   estimatedSubtotal: number | null; actualSubtotal: number | null; roundOff: number | null;
   finalPayable: number | null; version: number; createdAt: string; lines: ParchiLine[]; warnings: string[];
+  parchiRef: string;
 };
 export type ReconcileLineInput = {
   lineId: number; actualQty?: string | null; actualUnit?: string | null; lineStatus: string; overrideUnitRate?: string | null;
+  substitutedItemId?: number | null; substitutionNote?: string | null;
 };
 
 export const listParchis = (token: string, status?: string) =>

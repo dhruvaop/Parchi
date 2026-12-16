@@ -88,6 +88,9 @@ public class ParseService {
             String type, unit, status;
             BigDecimal qty, estimate = null, snapshot = null;
             String confidence;
+            if ("unrecognized_currency".equals(p.reason())) {
+                warnings.add("Currency word was not recognised, so the number was not weighed in kilograms");
+            }
             if (p.budgetRupees() != null) {
                 type = "AMOUNT_INR";
                 unit = "INR";

@@ -145,6 +145,14 @@ public class RateCardService {
         return get(me, id);
     }
 
+    /** Partial update used by PATCH. Name, unit and stock stay as stored. */
+    @Transactional
+    public RateCardItemDto patchRate(AuthUser me, long id, RateCardDtos.RatePatchRequest patch, String ip) {
+        RateCardItemDto before = get(me, id);
+        return update(me, id, new RateCardItemRequest(before.canonicalName(), before.aliases(), before.baseUnit(),
+                patch.ratePerBaseUnit(), before.isLoose(), before.inStock(), before.active(), patch.reason()), ip);
+    }
+
     @Transactional
     public void softDelete(AuthUser me, long id, String ip) {
         int n = jdbc.update("UPDATE rate_card_items SET active = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND shop_id = ?", id, me.shopId());

@@ -46,6 +46,7 @@ public final class DeterministicParchiParser {
     private final Map<String, BigDecimal> phrases = new HashMap<>();   // multi-token quantity phrases
     private final Map<String, String> units = new HashMap<>();
     private final Set<String> ambiguous = new HashSet<>();
+    private final Set<String> currencyNearMiss = new HashSet<>();
     private final Map<String, CatalogItem> aliasToItem = new HashMap<>();
     private final Map<String, List<String>> itemAliases = new HashMap<>();
     private int maxAliasTokens = 1;
@@ -83,6 +84,7 @@ public final class DeterministicParchiParser {
         d.get("phraseOverrides").fields().forEachRemaining(e -> phrases.put(norm(e.getKey()), e.getValue().decimalValue()));
         d.get("unitAliases").fields().forEachRemaining(e -> units.put(norm(e.getKey()), e.getValue().asText()));
         d.get("ambiguousGeneric").forEach(n -> ambiguous.add(norm(n.asText())));
+        if (d.has("currencyNearMiss")) d.get("currencyNearMiss").forEach(n -> currencyNearMiss.add(norm(n.asText())));
         for (JsonNode it : d.get("items")) {
             CatalogItem ci = new CatalogItem(it.get("itemKey").asText(), it.get("name").asText(), it.get("defaultUnit").asText());
             List<String> al = new ArrayList<>();
@@ -113,14 +115,16 @@ public final class DeterministicParchiParser {
 
     /** NFC + lowercase. */
     public static String norm(String s) {
-        return Normalizer.normalize(s, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).trim();
+        if (s == null) return "";
+        String stripped = s.replace("\u200C", "").replace("\u200D", "");
+        return Normalizer.normalize(stripped, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).trim();
     }
 
     /** NFC, strip control chars (keeps newlines), unwrap wa.me URL, cap length. */
     public String clean(String raw) {
         if (raw == null) return "";
         if (raw.length() > MAX_CHARS * 3) throw new IllegalArgumentException("text too long");
-        String s = Normalizer.normalize(raw, Normalizer.Form.NFC);
+        String s = Normalizer.normalize(raw.replace("\u200C", "").replace("\u200D", ""), Normalizer.Form.NFC);
         Matcher wa = WA_ME.matcher(s.trim());
         if (wa.find()) {
             try {
@@ -328,14 +332,19 @@ public final class DeterministicParchiParser {
                 return new ParsedItem(rawText, String.join(" ", toks), null, null, null, null, null, false, null, false, "no_item", itemTokens);
             }
         }
-        if (qty != null && !explicitUnit) {
+        boolean nearCurrency = leftover.stream().anyMatch(currencyNearMiss::contains) || words.stream().anyMatch(currencyNearMiss::contains);
+        String reason = null;
+        if (nearCurrency && !explicitUnit) {
+            qty = null;
+            unit = null;
+            reason = "unrecognized_currency";
+        } else if (qty != null && !explicitUnit) {
             if (impliedPcs) unit = "PCS";
             else if (impliedKg) unit = "KG";
             else if (item != null) unit = item.defaultUnit().equals("G") && fractionWord ? "KG" : item.defaultUnit();
         }
-        if (impliedPcs && explicitUnit && !unit.equals("PCS") && !unit.equals("PKT")) unit = "PCS";
-        String reason = null;
-        if (item == null) {
+        if (impliedPcs && explicitUnit && unit != null && !unit.equals("PCS") && !unit.equals("PKT")) unit = "PCS";
+        if (reason == null && item == null) {
             reason = words.stream().anyMatch(ambiguous::contains) ? "ambiguous_generic" : "not_in_catalog";
         }
         return new ParsedItem(rawText, String.join(" ", toks), item == null ? null : item.key(), item == null ? null : item.name(),

@@ -12,15 +12,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fmt, useI18n } from "@/i18n";
 import {
-  ApiError, createShopParchi, deleteParchi, getParchi, listParchis, parseShop, parsedToLine, reconcileParchi,
-  type ParchiDetail, type ParchiLine, type ParchiSummary, type ReconcileLineInput,
+  ApiError, createShopParchi, deleteParchi, getParchi, listParchis, listRateCard, parseShop, parsedToLine, reconcileParchi,
+  type ParchiDetail, type ParchiLine, type ParchiSummary, type RateItem, type ReconcileLineInput,
 } from "@/lib/api";
 import { alertClass, focusRing, selectClass } from "@/lib/controls";
 import { errorText } from "@/lib/errors";
 import { formatQty, formatRupees } from "@/lib/money";
+import { WEIGH_LINE_STATUSES } from "@/components/weighLineStatuses";
 
 const STATUSES = ["", "DRAFT", "ESTIMATED", "WEIGHING", "FINALIZED", "CANCELLED"];
-const LINE_STATUSES = ["FULFILLED", "PARTIAL", "OUT_OF_STOCK"] as const;
 
 type DeleteTarget = { id: number; name: string };
 
@@ -139,7 +139,7 @@ export function ParchisTab() {
                 <li key={p.id} className="flex items-stretch gap-1 rounded-2xl border bg-white pr-1">
                   <button type="button" onClick={() => setOpenId(p.id)} className={`flex min-h-11 flex-1 items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-muted ${focusRing}`}>
                     <div className="min-w-0">
-                      <p className="truncate font-semibold">#{p.id} · {p.customerName ?? "—"}</p>
+                      <p className="truncate font-semibold">{p.parchiRef} · {p.customerName ?? "—"}</p>
                       <p className="text-xs text-muted-foreground">{fmtInt(p.lineCount)} · {new Date(p.createdAt).toLocaleString()}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -198,7 +198,7 @@ function fmtInt(n: number) {
   return `${n} ×`;
 }
 
-type Edit = { qty: string; status: string; rate: string };
+type Edit = { qty: string; status: string; rate: string; subId: string; note: string };
 
 function ReconcileView({ id, onBack, onAskDelete }: { id: number; onBack: () => void; onAskDelete: (target: DeleteTarget) => void }) {
   const { t } = useI18n();
@@ -207,6 +207,7 @@ function ReconcileView({ id, onBack, onAskDelete }: { id: number; onBack: () => 
   const token = session?.token ?? "";
   const [p, setP] = useState<ParchiDetail | null>(null);
   const [edits, setEdits] = useState<Record<number, Edit>>({});
+  const [catalog, setCatalog] = useState<RateItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -221,8 +222,10 @@ function ReconcileView({ id, onBack, onAskDelete }: { id: number; onBack: () => 
     d.lines.forEach((l) => {
       e[l.id] = {
         qty: l.requestedType === "AMOUNT_INR" ? (l.actualQty !== null ? String(l.actualQty) : "") : String(l.actualQty ?? l.requestedQty),
-        status: (LINE_STATUSES as readonly string[]).includes(l.lineStatus) ? l.lineStatus : "FULFILLED",
+        status: (WEIGH_LINE_STATUSES as readonly string[]).includes(l.lineStatus) ? l.lineStatus : "FULFILLED",
         rate: "",
+        subId: l.rateCardItemId == null ? "" : "",
+        note: "",
       };
     });
     setEdits(e);
@@ -232,6 +235,7 @@ function ReconcileView({ id, onBack, onAskDelete }: { id: number; onBack: () => 
     getParchi(token, id).then(load).catch((e: unknown) => {
       handle(e);
     });
+    listRateCard(token, "true").then(setCatalog).catch(() => setCatalog([]));
   }, [token, id, load, handle]);
 
   const final = p !== null && (p.status === "FINALIZED" || p.status === "SETTLED" || p.status === "CANCELLED");
@@ -249,6 +253,8 @@ function ReconcileView({ id, onBack, onAskDelete }: { id: number; onBack: () => 
         actualQty: e.status === "OUT_OF_STOCK" || qty === "" ? null : qty,
         actualUnit: e.status === "OUT_OF_STOCK" || qty === "" ? null : (l.requestedType === "AMOUNT_INR" ? l.rateUnit : l.requestedUnit),
         overrideUnitRate: l.unitRateSnapshot === null && e.rate.trim() ? e.rate.trim() : null,
+        substitutedItemId: e.status === "SUBSTITUTED" && e.subId ? Number(e.subId) : null,
+        substitutionNote: e.status === "SUBSTITUTED" ? e.note.trim() : null,
       };
     });
     try {
@@ -269,7 +275,7 @@ function ReconcileView({ id, onBack, onAskDelete }: { id: number; onBack: () => 
       <section className="receipt p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-extrabold tracking-[-0.03em]">{t.weighTitle} · #{p.id}</h2>
+            <h2 className="text-lg font-extrabold tracking-[-0.03em]">{t.weighTitle} · {p.parchiRef}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{p.customerName ?? "—"}</p>
           </div>
           <Badge variant={toneOf(p.status)}>{statusLabel(p.status, t)}</Badge>
@@ -301,7 +307,21 @@ function ReconcileView({ id, onBack, onAskDelete }: { id: number; onBack: () => 
                       <option value="FULFILLED">{t.statusFulfilled}</option>
                       <option value="PARTIAL">{t.statusPartial}</option>
                       <option value="OUT_OF_STOCK">{t.statusOutOfStock}</option>
+                      <option value="SUBSTITUTED">{t.statusSubstituted}</option>
                     </select>
+                    {e.status === "SUBSTITUTED" && (
+                      <>
+                        <select aria-label={t.substituteItem} value={e.subId}
+                          onChange={(ev) => setEdits({ ...edits, [l.id]: { ...e, subId: ev.target.value } })}
+                          className={`${selectClass} h-11 w-auto`}>
+                          <option value="">{t.substituteItem}</option>
+                          {catalog.map((item) => <option key={item.id} value={item.id}>{item.canonicalName}</option>)}
+                        </select>
+                        <Input aria-label={t.substituteNote} className="h-11 w-40" maxLength={255} value={e.note}
+                          placeholder={t.substituteNote}
+                          onChange={(ev) => setEdits({ ...edits, [l.id]: { ...e, note: ev.target.value } })} />
+                      </>
+                    )}
                     {l.unitRateSnapshot === null && l.requestedType !== "AMOUNT_INR" && (
                       <Input aria-label={t.unmSetPrice} placeholder={`${t.unmSetPrice} ₹`} className="h-11 w-32" inputMode="decimal" maxLength={9}
                         value={e.rate} onChange={(ev) => setEdits({ ...edits, [l.id]: { ...e, rate: ev.target.value } })} />

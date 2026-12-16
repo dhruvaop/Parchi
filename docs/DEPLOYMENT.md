@@ -171,7 +171,7 @@ Set the §2 variables before the first deploy. `ALLOWED_ORIGIN` can be a tempora
 
 `frontend/vercel.json` rewrites every path except `/assets/*` to `/index.html`, so a missing hashed file returns 404 instead of the SPA shell. `/p/<shopSlug>` is client-side routing and does fall back to `index.html`.
 
-Headers on every path: `Content-Security-Policy-Report-Only` (`default-src 'none'`, `script-src 'self'`, `style-src 'self'`, `img-src` is `'self' data: https://upload.wikimedia.org`, `connect-src 'self' https://*.onrender.com`, `font-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera, microphone, geolocation and payment disabled), and `Cross-Origin-Opener-Policy: same-origin`. The CSP does not mention `vercel.live`. `connect-src` is a wildcard only while the policy is Report-Only. Before it is enforced, `connect-src` must be narrowed to the exact backend origin (for example `https://<backend>.onrender.com`). `/assets/(.*)` is `Cache-Control: public, max-age=31536000, immutable`. Other paths are `Cache-Control: no-cache`. Leave the CSP in Report-Only until the browser console is clean; `style-src` stays `'self'` unless a report shows inline styles.
+Headers on every path: enforcing `Content-Security-Policy` (`default-src 'none'`, `script-src 'self'`, `style-src 'self'`, `style-src-attr 'unsafe-inline'` for the shop-page drag handle, `img-src` is `'self' data: https://upload.wikimedia.org`, `connect-src 'self' https://*.onrender.com`, `font-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera, microphone, geolocation and payment disabled), and `Cross-Origin-Opener-Policy: same-origin`. The CSP does not mention `vercel.live`. `/assets/(.*)` is `Cache-Control: public, max-age=31536000, immutable`. Other paths are `Cache-Control: no-cache`.
 
 | Setting | Value |
 |---|---|
@@ -186,7 +186,7 @@ Headers on every path: `Content-Security-Policy-Report-Only` (`default-src 'none
 
 Do not install the Neon integration. After the first production deployment, set Render `ALLOWED_ORIGIN` to that exact origin (for example `https://<project>.vercel.app`) and redeploy the API. A later change to `VITE_API_BASE_URL` needs a new Production build.
 
-Before the CSP is enforced, edit `frontend/vercel.json` so `connect-src` is the exact backend origin and not `https://*.onrender.com`, redeploy the frontend, and confirm the browser reports no violations. Only then rename `Content-Security-Policy-Report-Only` to `Content-Security-Policy`.
+`connect-src` still allows `https://*.onrender.com`. Narrow it to the exact API origin when that host is fixed.
 
 ## 6. Checks after deploy
 
