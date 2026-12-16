@@ -21,6 +21,27 @@ describe("i18n key completeness", () => {
     }
   });
 
+  it("does not leave a non-English locale copying the English string", () => {
+    // Units and the creator credit stay in English on purpose. Brand words are listed
+    // so a future string that is only "UPI" or "GST" is not flagged.
+    const mayMatchEnglish = new Set([
+      "kg", "g", "L", "ml", "pcs", "pkt",
+      "ParchiFlow", "UPI", "GST",
+      "Created by Dhruva Bhattacharya",
+    ]);
+    const en = raw.en;
+    const copied: string[] = [];
+    for (const lang of LANGS) {
+      if (lang === "en") continue;
+      const block = raw[lang];
+      for (const key of Object.keys(en) as (keyof typeof en)[]) {
+        const value = block[key];
+        if (value === en[key] && !mayMatchEnglish.has(value)) copied.push(`${lang}.${key}`);
+      }
+    }
+    expect(copied).toEqual([]);
+  });
+
   it("gives every locale every English key", () => {
     const en = raw.en;
     const keys = Object.keys(en).sort();

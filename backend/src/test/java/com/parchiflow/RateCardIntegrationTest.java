@@ -217,4 +217,31 @@ class RateCardIntegrationTest {
         assertThat((BigDecimal) snap.get("unit_rate_snapshot")).isEqualByComparingTo("40.00");
         assertThat((BigDecimal) snap.get("estimated_line_total")).isEqualByComparingTo("80.00");
     }
+
+    @Test
+    void aliasSearchMatchesNfcQueryAgainstNfdStorage() throws Exception {
+        JsonNode reg = shopkeeper();
+        // NFD "a" + combining acute, plus a ZWJ. Write stores NFC "á" with the joiner removed.
+        String nfd = "d\u0061\u0301l";
+        String nfc = "d\u00E1l";
+        var created = body("Dal", "KG", "90.00");
+        created.put("aliases", List.of(nfd + "\u200D"));
+        String body = send("POST", "/api/rate-card", reg, created).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode saved = TestData.JSON.readTree(body);
+        assertThat(saved.get("aliases").get(0).asText()).isEqualTo(nfc);
+        long id = saved.get("id").asLong();
+        // A row written before normalisation still has to match an NFC query.
+        jdbc.update("UPDATE rate_card_items SET aliases_json = ? WHERE id = ?", "[\"" + nfd + "\"]", id);
+        mvc.perform(get("/api/rate-card").param("q", nfc).header("Authorization", TestData.bearer(reg)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(id));
+        // Precomposed ड़ and ड + nukta are the same alias once both sides are folded.
+        String precomposed = "\u095C\u093E\u0932";
+        jdbc.update("UPDATE rate_card_items SET aliases_json = ? WHERE id = ?", "[\"" + precomposed + "\"]", id);
+        mvc.perform(get("/api/rate-card").param("q", "\u0921\u093C\u093E\u0932").header("Authorization", TestData.bearer(reg)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(id));
+    }
 }

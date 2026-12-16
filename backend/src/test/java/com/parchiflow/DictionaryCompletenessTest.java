@@ -135,6 +135,28 @@ class DictionaryCompletenessTest {
         assertThat(budget.get(0).budgetRupees()).isEqualByComparingTo("50");
     }
 
+    @Test
+    void inflectedIndicCurrencyIsAnAmountNotAWeight() {
+        DeterministicParchiParser parser = new DeterministicParchiParser();
+        // টাকাৰ is Bengali টাকা with the Assamese genitive ৰ. It used to become 50 KG and no warning.
+        for (String line : List.of(
+                "৫০ টাকাৰ জিৰা",
+                "৫০ টাকার জিরা",
+                "৫০ টাকাকে জিৰা",
+                "৫০ টাকাৰ মান জিৰা",
+                "50 रुपये का jeera",
+                "50 रुपयेका jeera",
+                "50 रु. jeera",
+                "५० रुपये जीरा")) {
+            List<ParsedItem> parsed = parser.parse(line);
+            assertThat(parsed).as(line).hasSize(1);
+            assertThat(parsed.get(0).itemKey()).as(line).isEqualTo("cumin_seeds");
+            assertThat(parsed.get(0).budgetRupees()).as(line).isEqualByComparingTo("50");
+            assertThat(parsed.get(0).qty()).as(line).isNull();
+            assertThat(parsed.get(0).unit()).as(line).isNull();
+        }
+    }
+
     private static String aliasItem(JsonNode dict, String alias) {
         for (JsonNode item : dict.get("items")) {
             for (JsonNode a : item.get("aliases")) {
