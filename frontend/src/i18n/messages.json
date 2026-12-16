@@ -195,7 +195,14 @@
   "statusSettled": "Settled",
   "statusCancelled": "Cancelled",
   "chunkError": "This screen didn't load.",
-  "chunkReload": "Reload"
+  "chunkReload": "Reload",
+  "parchiDelete": "Delete parchi",
+  "parchiDeleteTitle": "Delete this parchi?",
+  "parchiDeleteBody": "The parchi for {name} will disappear from your list and from the customer's link. This cannot be undone.",
+  "parchiDeleteUdhaar": "Any udhaar already written for this parchi stays in your udhaar history.",
+  "parchiDeleted": "Parchi deleted",
+  "parchiDeleting": "Deleting…",
+  "parchiAlreadyGone": "This parchi is already gone."
  },
  "hinglish": {
   "tagline": "Kirana dukaan ke liye tez digital parchi",
@@ -393,7 +400,14 @@
   "statusSettled": "Chukta",
   "statusCancelled": "Radd",
   "chunkError": "Yeh screen load nahi hui.",
-  "chunkReload": "Dobara load karein"
+  "chunkReload": "Dobara load karein",
+  "parchiDelete": "Parchi delete karein",
+  "parchiDeleteTitle": "Yeh parchi delete karein?",
+  "parchiDeleteBody": "{name} ki parchi aapki list aur customer ke link se hat jayegi. Ise wapas nahi la sakte.",
+  "parchiDeleteUdhaar": "Is parchi ka jo udhaar likha hai, wo udhaar ke hisaab mein waise ka waisa rahega.",
+  "parchiDeleted": "Parchi delete ho gayi",
+  "parchiDeleting": "Delete ho rahi hai…",
+  "parchiAlreadyGone": "Yeh parchi pehle se hat chuki hai."
  },
  "hi": {
   "tagline": "किराना दुकानों के लिए तेज़ डिजिटल पर्ची",
@@ -591,7 +605,14 @@
   "statusSettled": "चुकता",
   "statusCancelled": "रद्द",
   "chunkError": "यह स्क्रीन लोड नहीं हुई।",
-  "chunkReload": "फिर से लोड करें"
+  "chunkReload": "फिर से लोड करें",
+  "parchiDelete": "पर्ची हटाएँ",
+  "parchiDeleteTitle": "क्या यह पर्ची हटानी है?",
+  "parchiDeleteBody": "{name} की पर्ची आपकी सूची और ग्राहक की लिंक से हट जाएगी। इसे वापस नहीं ला सकते।",
+  "parchiDeleteUdhaar": "इस पर्ची पर लिखा उधार खाते में ज्यों का त्यों रहेगा।",
+  "parchiDeleted": "पर्ची हट गई",
+  "parchiDeleting": "हटाया जा रहा है…",
+  "parchiAlreadyGone": "यह पर्ची पहले ही हट चुकी है।"
  },
  "bn": {
   "tagline": "মুদি দোকানের জন্য দ্রুত ডিজিটাল পর্চি",
@@ -789,7 +810,14 @@
   "statusSettled": "মিটানো",
   "statusCancelled": "বাতিল",
   "chunkError": "এই স্ক্রিন লোড হয়নি।",
-  "chunkReload": "আবার লোড করুন"
+  "chunkReload": "আবার লোড করুন",
+  "parchiDelete": "পর্চি মুছুন",
+  "parchiDeleteTitle": "এই পর্চি মুছবেন?",
+  "parchiDeleteBody": "{name}-এর পর্চি আপনার তালিকা এবং গ্রাহকের লিংক থেকে চলে যাবে। এটা আর ফেরানো যাবে না।",
+  "parchiDeleteUdhaar": "এই পর্চির জন্য আগে লেখা বাকি, বাকির হিসাবে আগের মতোই থাকবে।",
+  "parchiDeleted": "পর্চি মুছে গেছে",
+  "parchiDeleting": "মুছে ফেলা হচ্ছে…",
+  "parchiAlreadyGone": "এই পর্চি আগেই মুছে গেছে।"
  },
  "mr": {
   "tagline": "किराणा दुकानांसाठी जलद डिजिटल पर्ची",
@@ -987,7 +1015,14 @@
   "statusSettled": "चुकते",
   "statusCancelled": "रद्द",
   "chunkError": "ही स्क्रीन लोड झाली नाही.",
-  "chunkReload": "पुन्हा लोड करा"
+  "chunkReload": "पुन्हा लोड करा",
+  "parchiDelete": "पर्ची हटवा",
+  "parchiDeleteTitle": "ही पर्ची हटवायची?",
+  "parchiDeleteBody": "{name} यांची पर्ची तुमच्या यादीतून आणि ग्राहकाच्या लिंकवरून जाईल. हे परत आणता येणार नाही.",
+  "parchiDeleteUdhaar": "या पर्चीवर लिहिलेले उधार खात्यावर तसेच राहील.",
+  "parchiDeleted": "पर्ची हटवली",
+  "parchiDeleting": "हटवत आहे…",
+  "parchiAlreadyGone": "ही पर्ची आधीच हटवली गेली आहे."
  },
  "ta": {
   "tagline": "மளிகைக் கடைகளுக்கான விரைவான டிஜிட்டல் பர்ச்சி",
@@ -1185,7 +1220,14 @@
   "statusSettled": "தீர்ந்தது",
   "statusCancelled": "ரத்து",
   "chunkError": "இந்தத் திரை ஏறவில்லை.",
-  "chunkReload": "மீண்டும் ஏற்றவும்"
+  "chunkReload": "மீண்டும் ஏற்றவும்",
+  "parchiDelete": "பர்ச்சியை நீக்கவும்",
+  "parchiDeleteTitle": "இந்த பர்ச்சியை நீக்கவா?",
+  "parchiDeleteBody": "{name} அவர்களின் பர்ச்சி உங்கள் பட்டியலிலிருந்தும் வாடிக்கையாளர் இணைப்பிலிருந்தும் மறையும். இதை மீண்டும் கொண்டுவர முடியாது.",
+  "parchiDeleteUdhaar": "இந்த பர்ச்சிக்கு ஏற்கனவே எழுதப்பட்ட கடன், கடன் கணக்கில் அப்படியே இருக்கும்.",
+  "parchiDeleted": "பர்ச்சி நீக்கப்பட்டது",
+  "parchiDeleting": "நீக்கப்படுகிறது…",
+  "parchiAlreadyGone": "இந்த பர்ச்சி ஏற்கனவே நீக்கப்பட்டுவிட்டது."
  },
  "te": {
   "tagline": "కిరాణా దుకాణాల కోసం వేగవంతమైన డిజిటల్ పర్చీ",
@@ -1383,7 +1425,14 @@
   "statusSettled": "తీర్చినది",
   "statusCancelled": "రద్దు",
   "chunkError": "ఈ స్క్రీన్ లోడ్ కాలేదు.",
-  "chunkReload": "మళ్లీ లోడ్ చేయండి"
+  "chunkReload": "మళ్లీ లోడ్ చేయండి",
+  "parchiDelete": "పర్చీని తొలగించండి",
+  "parchiDeleteTitle": "ఈ పర్చీని తొలగించాలా?",
+  "parchiDeleteBody": "{name} యొక్క పర్చీ మీ జాబితా నుండి మరియు కస్టమర్ లింక్ నుండి మాయమవుతుంది. దీన్ని తిరిగి తీసుకురాలేరు.",
+  "parchiDeleteUdhaar": "ఈ పర్చీకి ఇప్పటికే రాసిన అప్పు, అప్పు లెక్కలో అలాగే ఉంటుంది.",
+  "parchiDeleted": "పర్చీ తొలగించబడింది",
+  "parchiDeleting": "తొలగిస్తున్నాం…",
+  "parchiAlreadyGone": "ఈ పర్చీ ఇప్పటికే తొలగించబడింది."
  },
  "gu": {
   "tagline": "કરિયાણાની દુકાનો માટે ઝડપી ડિજિટલ પર્ચી",
@@ -1581,7 +1630,14 @@
   "statusSettled": "ચૂકતે",
   "statusCancelled": "રદ",
   "chunkError": "આ સ્ક્રીન લોડ થઈ નથી.",
-  "chunkReload": "ફરી લોડ કરો"
+  "chunkReload": "ફરી લોડ કરો",
+  "parchiDelete": "પર્ચી કાઢી નાખો",
+  "parchiDeleteTitle": "આ પર્ચી કાઢી નાખવી?",
+  "parchiDeleteBody": "{name} ની પર્ચી તમારી યાદી અને ગ્રાહકની લિંકમાંથી જતી રહેશે. આ પાછી લાવી શકાશે નહીં.",
+  "parchiDeleteUdhaar": "આ પર્ચી પર લખેલું ઉધાર ખાતામાં એમ ને એમ રહેશે.",
+  "parchiDeleted": "પર્ચી કાઢી નાખી",
+  "parchiDeleting": "કાઢી નાખવામાં આવી રહ્યું છે…",
+  "parchiAlreadyGone": "આ પર્ચી પહેલેથી કાઢી નાખી છે."
  },
  "kn": {
   "tagline": "ಕಿರಾಣಿ ಅಂಗಡಿಗಳಿಗಾಗಿ ವೇಗದ ಡಿಜಿಟಲ್ ಪರ್ಚಿ",
@@ -1779,7 +1835,14 @@
   "statusSettled": "ತೀರಿಸಿದ್ದು",
   "statusCancelled": "ರದ್ದು",
   "chunkError": "ಈ ಪರದೆ ಲೋಡ್ ಆಗಲಿಲ್ಲ.",
-  "chunkReload": "ಮತ್ತೆ ಲೋಡ್ ಮಾಡಿ"
+  "chunkReload": "ಮತ್ತೆ ಲೋಡ್ ಮಾಡಿ",
+  "parchiDelete": "ಪರ್ಚಿ ಅಳಿಸಿ",
+  "parchiDeleteTitle": "ಈ ಪರ್ಚಿಯನ್ನು ಅಳಿಸಬೇಕೇ?",
+  "parchiDeleteBody": "{name} ಅವರ ಪರ್ಚಿ ನಿಮ್ಮ ಪಟ್ಟಿಯಿಂದ ಮತ್ತು ಗ್ರಾಹಕರ ಲಿಂಕ್‌ನಿಂದ ಮಾಯವಾಗುತ್ತದೆ. ಇದನ್ನು ಹಿಂದಕ್ಕೆ ತರಲು ಆಗುವುದಿಲ್ಲ.",
+  "parchiDeleteUdhaar": "ಈ ಪರ್ಚಿಗೆ ಈಗಾಗಲೇ ಬರೆದ ಉಧಾರ, ಉಧಾರ ಲೆಕ್ಕದಲ್ಲಿ ಹಾಗೆಯೇ ಉಳಿಯುತ್ತದೆ.",
+  "parchiDeleted": "ಪರ್ಚಿ ಅಳಿಸಲಾಗಿದೆ",
+  "parchiDeleting": "ಅಳಿಸಲಾಗುತ್ತಿದೆ…",
+  "parchiAlreadyGone": "ಈ ಪರ್ಚಿ ಈಗಾಗಲೇ ಅಳಿಸಲಾಗಿದೆ."
  },
  "ml": {
   "tagline": "പലചരക്ക് കടകൾക്കായുള്ള വേഗത്തിലുള്ള ഡിജിറ്റൽ പർച്ചി",
@@ -1977,7 +2040,14 @@
   "statusSettled": "തീർത്തു",
   "statusCancelled": "റദ്ദ്",
   "chunkError": "ഈ സ്ക്രീൻ ലോഡ് ആയില്ല.",
-  "chunkReload": "വീണ്ടും ലോഡ് ചെയ്യുക"
+  "chunkReload": "വീണ്ടും ലോഡ് ചെയ്യുക",
+  "parchiDelete": "പർച്ചി ഇല്ലാതാക്കുക",
+  "parchiDeleteTitle": "ഈ പർച്ചി ഇല്ലാതാക്കണോ?",
+  "parchiDeleteBody": "{name}-ന്റെ പർച്ചി നിങ്ങളുടെ പട്ടികയിൽ നിന്നും ഉപഭോക്താവിന്റെ ലിങ്കിൽ നിന്നും മാഞ്ഞുപോകും. ഇത് തിരിച്ചെടുക്കാനാകില്ല.",
+  "parchiDeleteUdhaar": "ഈ പർച്ചിക്ക് നേരത്തേ രേഖപ്പെടുത്തിയ കടം, കടത്തിന്റെ കണക്കിൽ അതേപടി നിൽക്കും.",
+  "parchiDeleted": "പർച്ചി ഇല്ലാതാക്കി",
+  "parchiDeleting": "ഇല്ലാതാക്കുന്നു…",
+  "parchiAlreadyGone": "ഈ പർച്ചി നേരത്തേ ഇല്ലാതാക്കിയിരിക്കുന്നു."
  },
  "pa": {
   "tagline": "ਕਰਿਆਨਾ ਦੁਕਾਨਾਂ ਲਈ ਤੇਜ਼ ਡਿਜੀਟਲ ਪਰਚੀ",
@@ -2175,7 +2245,14 @@
   "statusSettled": "ਚੁਕਤਾ",
   "statusCancelled": "ਰੱਦ",
   "chunkError": "ਇਹ ਸਕਰੀਨ ਲੋਡ ਨਹੀਂ ਹੋਈ।",
-  "chunkReload": "ਦੁਬਾਰਾ ਲੋਡ ਕਰੋ"
+  "chunkReload": "ਦੁਬਾਰਾ ਲੋਡ ਕਰੋ",
+  "parchiDelete": "ਪਰਚੀ ਹਟਾਓ",
+  "parchiDeleteTitle": "ਕੀ ਇਹ ਪਰਚੀ ਹਟਾਉਣੀ ਹੈ?",
+  "parchiDeleteBody": "{name} ਦੀ ਪਰਚੀ ਤੁਹਾਡੀ ਸੂਚੀ ਅਤੇ ਗਾਹਕ ਦੀ ਲਿੰਕ ਤੋਂ ਗਾਇਬ ਹੋ ਜਾਵੇਗੀ। ਇਸ ਨੂੰ ਵਾਪਸ ਨਹੀਂ ਲਿਆ ਜਾ ਸਕਦਾ।",
+  "parchiDeleteUdhaar": "ਇਸ ਪਰਚੀ ਉੱਤੇ ਲਿਖਿਆ ਉਧਾਰ ਖਾਤੇ ਵਿੱਚ ਜਿਵੇਂ ਦਾ ਤਿਵੇਂ ਰਹੇਗਾ।",
+  "parchiDeleted": "ਪਰਚੀ ਹਟਾ ਦਿੱਤੀ ਗਈ",
+  "parchiDeleting": "ਹਟਾਇਆ ਜਾ ਰਿਹਾ ਹੈ…",
+  "parchiAlreadyGone": "ਇਹ ਪਰਚੀ ਪਹਿਲਾਂ ਹੀ ਹਟਾ ਦਿੱਤੀ ਗਈ ਹੈ।"
  },
  "or": {
   "tagline": "କିରାଣା ଦୋକାନ ପାଇଁ ଦ୍ରୁତ ଡିଜିଟାଲ ପର୍ଚ୍ଚି",
@@ -2373,6 +2450,13 @@
   "statusSettled": "ସମାଧାନ",
   "statusCancelled": "ବାତିଲ",
   "chunkError": "ଏହି ସ୍କ୍ରିନ୍ ଲୋଡ୍ ହେଲା ନାହିଁ।",
-  "chunkReload": "ପୁଣି ଲୋଡ୍ କରନ୍ତୁ"
+  "chunkReload": "ପୁଣି ଲୋଡ୍ କରନ୍ତୁ",
+  "parchiDelete": "ପର୍ଚ୍ଚି ଲିଭାନ୍ତୁ",
+  "parchiDeleteTitle": "ଏହି ପର୍ଚ୍ଚି ଲିଭାଇବେ?",
+  "parchiDeleteBody": "{name}ଙ୍କ ପର୍ଚ୍ଚି ଆପଣଙ୍କ ତାଲିକା ଓ ଗ୍ରାହକଙ୍କ ଲିଙ୍କରୁ ଉଠିଯିବ। ଏହାକୁ ଫେରାଇ ଆଣିହେବ ନାହିଁ।",
+  "parchiDeleteUdhaar": "ଏହି ପର୍ଚ୍ଚି ପାଇଁ ପୂର୍ବରୁ ଲେଖା ଧାର, ଧାର ହିସାବରେ ସେହିପରି ରହିବ।",
+  "parchiDeleted": "ପର୍ଚ୍ଚି ଲିଭିଗଲା",
+  "parchiDeleting": "ଲିଭାଯାଉଛି…",
+  "parchiAlreadyGone": "ଏହି ପର୍ଚ୍ଚି ପୂର୍ବରୁ ଲିଭିସାରିଛି।"
  }
 }
