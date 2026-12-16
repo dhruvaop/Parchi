@@ -122,11 +122,15 @@ public class PublicService {
         jdbc.query("SELECT " + RateCardService.COLS + " FROM rate_card_items WHERE shop_id = ? AND active = TRUE",
                 RateCardService.MAPPER_ROW, shop.id()).forEach(i -> items.put(i.id(), i));
 
+        List<GuestLineRequest> submitted = r.submittedLines();
+        if (submitted.isEmpty() || submitted.size() > 50) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "lines: provide 1 to 50 lines");
+        }
         List<Priced> priced = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         BigDecimal subtotal = BigDecimal.ZERO;
         boolean anyMissing = false;
-        for (GuestLineRequest l : r.lines()) {
+        for (GuestLineRequest l : submitted) {
             Priced p = price(l, items);
             priced.add(p);
             if (p.total != null) {
@@ -187,16 +191,24 @@ public class PublicService {
 
     private Priced price(GuestLineRequest l, Map<Long, RateCardItemDto> items) {
         String type = l.requestedType().trim().toUpperCase(Locale.ROOT);
-        String unit = l.requestedUnit().trim().toUpperCase(Locale.ROOT);
         if (!Pricing.TYPES.contains(type)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "lines.requestedType: must be WEIGHT, VOLUME, COUNT or AMOUNT_INR");
+        }
+        if (l.quantity() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "lines.requestedQty: required");
+        }
+        BigDecimal qty = Pricing.qty(l.quantity());
+        String raw = l.rawLineText() == null || l.rawLineText().isBlank() ? null : l.rawLineText().trim();
+        RateCardItemDto item = l.rateCardItemId() == null ? null : items.get(l.rateCardItemId());
+        String unit = l.requestedUnit() == null || l.requestedUnit().isBlank()
+                ? (type.equals("AMOUNT_INR") ? "INR" : (item == null ? null : item.baseUnit()))
+                : l.requestedUnit().trim().toUpperCase(Locale.ROOT);
+        if (unit == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "lines.requestedUnit: required");
         }
         if (!Pricing.unitMatchesType(type, unit)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "lines.requestedUnit: " + unit + " is not valid for " + type);
         }
-        BigDecimal qty = Pricing.qty(l.requestedQty());
-        String raw = l.rawLineText() == null || l.rawLineText().isBlank() ? null : l.rawLineText().trim();
-        RateCardItemDto item = l.rateCardItemId() == null ? null : items.get(l.rateCardItemId());
 
         if (type.equals("AMOUNT_INR")) {
             BigDecimal amount = Pricing.money(qty);

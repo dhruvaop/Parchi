@@ -32,6 +32,19 @@ public class ParchiService {
     static final Set<String> STATUSES = Set.of("DRAFT", "ESTIMATED", "WEIGHING", "FINALIZED", "CANCELLED");
     static final Set<String> FINAL = Set.of("FINALIZED", "SETTLED", "CANCELLED");
     static final Set<String> LINE_STATUSES = Set.of("FULFILLED", "WEIGHED", "PARTIAL", "OUT_OF_STOCK", "SUBSTITUTED");
+    private static final Set<String> OPEN = Set.of("DRAFT", "ESTIMATED", "WEIGHING");
+
+    /** Forward edges and cancel only. A same-state set, a backward move, and any move out of a terminal status are rejected. */
+    public static boolean canTransition(String from, String to) {
+        if (from == null || to == null || from.equals(to)) return false;
+        if (!STATUSES.contains(from) || !STATUSES.contains(to)) return false;
+        if (!OPEN.contains(from)) return false;
+        return switch (to) {
+            case "WEIGHING", "FINALIZED", "CANCELLED" -> true;
+            case "ESTIMATED" -> from.equals("DRAFT");
+            default -> false;
+        };
+    }
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;

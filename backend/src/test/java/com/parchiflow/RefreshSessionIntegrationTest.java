@@ -5,6 +5,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -53,6 +60,44 @@ class RefreshSessionIntegrationTest {
         mvc.perform(post("/api/auth/logout").cookie(new Cookie("pf_refresh", next), new Cookie("XSRF-TOKEN", xsrf))
                 .header("Origin", ORIGIN).header("X-XSRF-TOKEN", xsrf)).andExpect(status().isNoContent());
         refresh(next, xsrf).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void missingOrWrongCsrfDoesNotRotate() throws Exception {
+        MvcResult registered = register();
+        String token = cookie(registered, "pf_refresh");
+        String xsrf = cookie(registered, "XSRF-TOKEN");
+        mvc.perform(post("/api/auth/refresh").cookie(new Cookie("pf_refresh", token), new Cookie("XSRF-TOKEN", xsrf))
+                .header("Origin", ORIGIN)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/auth/refresh").cookie(new Cookie("pf_refresh", token), new Cookie("XSRF-TOKEN", xsrf))
+                .header("Origin", ORIGIN).header("X-XSRF-TOKEN", "not-the-token")).andExpect(status().isForbidden());
+        MvcResult rotated = refresh(token, xsrf).andExpect(status().isOk()).andReturn();
+        assertThat(cookie(rotated, "pf_refresh")).isNotEqualTo(token);
+    }
+
+    @Test
+    void concurrentRefreshOneWinsAndReuseRevokesTheFamily() throws Exception {
+        MvcResult registered = register();
+        String token = cookie(registered, "pf_refresh");
+        String xsrf = cookie(registered, "XSRF-TOKEN");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Callable<MvcResult> call = () -> refresh(token, xsrf).andReturn();
+            Future<MvcResult> first = pool.submit(call);
+            Future<MvcResult> second = pool.submit(call);
+            List<Integer> codes = new ArrayList<>();
+            String winner = null;
+            for (MvcResult result : List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))) {
+                codes.add(result.getResponse().getStatus());
+                if (result.getResponse().getStatus() == 200) winner = cookie(result, "pf_refresh");
+            }
+            assertThat(codes).containsExactlyInAnyOrder(200, 401);
+            assertThat(winner).isNotNull();
+            refresh(token, xsrf).andExpect(status().isUnauthorized());
+            refresh(winner, xsrf).andExpect(status().isUnauthorized());
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private MvcResult register() throws Exception {

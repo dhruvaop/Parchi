@@ -105,6 +105,26 @@ class PublicParchiIntegrationTest {
         mvc.perform(get("/api/public/anything")).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void specItemsBodyIsAcceptedAndLinesStillWork() throws Exception {
+        JsonNode reg = shopkeeper();
+        long rice = TestData.item(mvc, reg, "Rice", "KG", "40.00").get("id").asLong();
+        String items = TestData.JSON.writeValueAsString(java.util.Map.of(
+                "customerName", "Sunita Verma",
+                "customerPhone", "9811122334",
+                "items", java.util.List.of(
+                        java.util.Map.of("itemId", rice, "requestedType", "WEIGHT", "requestedQty", new java.math.BigDecimal("2")),
+                        java.util.Map.of("itemId", rice, "requestedType", "AMOUNT_INR", "requestedAmount", new java.math.BigDecimal("50.00")))));
+        mvc.perform(post("/api/public/shops/" + slug(reg) + "/parchis").contentType(MediaType.APPLICATION_JSON).content(items))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ESTIMATED"))
+                .andExpect(jsonPath("$.estimatedTotal").value(130.00))
+                .andExpect(jsonPath("$.guestToken").isNotEmpty())
+                .andExpect(jsonPath("$.paymentStatus").doesNotExist());
+
+        submit(reg, parchiOf(TestData.line(rice, "WEIGHT", "1", "KG", "one kg"))).get("parchiId");
+    }
+
     // ------------------------------------------------------------ submission & pricing
 
     @Test

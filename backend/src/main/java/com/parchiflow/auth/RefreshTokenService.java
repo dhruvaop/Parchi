@@ -57,7 +57,7 @@ public class RefreshTokenService {
         String hash = Hashes.sha256Hex(raw);
         record Row(long id, long userId, Long shopId, String family, String xsrfHash, OffsetDateTime expires, OffsetDateTime revoked, OffsetDateTime rotated) {}
         List<Row> rows = jdbc.query(
-                "SELECT id, user_id, shop_id, family_id, xsrf_hash, expires_at, revoked_at, rotated_at FROM refresh_tokens WHERE token_hash = ?",
+                "SELECT id, user_id, shop_id, family_id, xsrf_hash, expires_at, revoked_at, rotated_at FROM refresh_tokens WHERE token_hash = ? FOR UPDATE",
                 (rs, i) -> new Row(rs.getLong("id"), rs.getLong("user_id"), (Long) rs.getObject("shop_id"), rs.getString("family_id"),
                         rs.getString("xsrf_hash").trim(), rs.getObject("expires_at", OffsetDateTime.class),
                         rs.getObject("revoked_at", OffsetDateTime.class), rs.getObject("rotated_at", OffsetDateTime.class)),
