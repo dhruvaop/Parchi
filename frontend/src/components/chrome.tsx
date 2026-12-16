@@ -25,6 +25,7 @@ export function Wordmark() {
     <span className="wordmark-scripts" aria-hidden="true">
       <span lang="hi">पर्ची</span>
       <span lang="bn">পর্চি</span>
+      <span lang="as">পৰ্চি</span>
       <span lang="ta">பர்ச்சி</span>
       <span lang="te">పర్చీ</span>
       <span lang="kn">ಪರ್ಚಿ</span>

@@ -122,10 +122,10 @@ cd backend && mvn test
 
 The same suite against Postgres uses `TEST_DB_URL`, `TEST_DB_USER`, and `TEST_DB_PASSWORD` only. CI sets those for Postgres 18. Exported production `DB_*` values are ignored by the test profile.
 
-Frontend CI is the production build, not a separate test runner:
+Frontend CI runs Vitest, then the production build:
 
 ```bash
-cd frontend && npm ci && npm run build
+cd frontend && npm ci && npm test && npm run build
 ```
 
 `mvn test` includes the multilingual parser corpus, auth and refresh-cookie rotation, rate card, public parchi, reconciliation, insights, customer IDOR checks, CORS, JWT, rate limits, and the 16 KB body cap.
@@ -145,7 +145,7 @@ GitHub secrets for that environment: `RENDER_DEPLOY_HOOK_URL`, `VERCEL_TOKEN`, `
 - Database role `parchi_app` is not the owner. It can change shop data, and it can only insert into `audit_logs`, `rate_history`, and `udhaar_records`. It cannot read `flyway_schema_history`.
 - CORS allows one exact origin. `*` is rejected at startup. Credentials are not allowed. The token is a Bearer header, held in memory.
 - Auth and public parchi routes are rate-limited per remote address. Forwarded-header spoofing does not mint new buckets.
-- The API sends an enforcing `Content-Security-Policy` of `default-src 'none'`. The SPA sends `Content-Security-Policy-Report-Only` (`img-src 'self' data:`, `connect-src` still includes `https://*.onrender.com` until that policy is enforced).
+- The API sends an enforcing `Content-Security-Policy` of `default-src 'none'`. The SPA sends an enforcing `Content-Security-Policy` with `img-src 'self' data: https://upload.wikimedia.org` and `connect-src` limited to `https://parchiflow-api.onrender.com`. `style-src` allows the Radix scroll-lock hash, and style attributes used by the shop-page drag handle are allowed with `style-src-attr 'unsafe-inline'`.
 - No database or JWT secret is shipped to the browser. `VITE_API_BASE_URL` is the public API origin, baked in at build time.
 
 ## Languages
@@ -154,8 +154,8 @@ UI strings: `frontend/src/i18n/messages.json` (one object per language, same key
 
 ## Roadmap
 
-Deliberately out of this cut: payment collection, udhaar, WhatsApp sending, email notifications, and model-based parsing. The SPA image policy allows `https://upload.wikimedia.org` only. Before `connect-src` is enforced it has to name the exact API origin.
+Deliberately out of this cut: payment collection, udhaar, WhatsApp sending, email notifications, and model-based parsing. The SPA image policy allows `https://upload.wikimedia.org` only. This README is the current Phase 1 description. Older specification files are not kept in the repository.
 
 ## Creator
 
-Created by Dhruva Bhattacharya — https://github.com/dhruvaop
+Created by Dhruva Bhattacharya

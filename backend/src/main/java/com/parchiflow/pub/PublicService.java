@@ -9,6 +9,7 @@ import com.parchiflow.pub.PublicDtos.GuestParchiCreated;
 import com.parchiflow.pub.PublicDtos.GuestParchiView;
 import com.parchiflow.pub.PublicDtos.PublicItem;
 import com.parchiflow.pub.PublicDtos.PublicShop;
+import com.parchiflow.parchi.ParchiRefs;
 import com.parchiflow.ratecard.RateCardDtos.RateCardItemDto;
 import com.parchiflow.ratecard.RateCardService;
 import com.parchiflow.shop.Slugs;
@@ -26,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -163,10 +165,24 @@ public class PublicService {
 
         String status = anyMissing ? "DRAFT" : "ESTIMATED";
         Long linked = guest ? customerUserId : null;
-        long orderId = insertReturningId(
-                "INSERT INTO parchi_orders (shop_id, customer_user_id, customer_name, customer_phone, raw_parchi_text, content_hash, guest_token_hash, "
-                        + "origin, status, payment_status, estimated_subtotal, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'UNPAID', ?, 0)",
-                shop.id(), linked, name, phone, rawText, contentHash, tokenHash, guest ? "PUBLIC" : "SHOP", status, subtotal);
+        // payment_status is NOT NULL, so the retained column is still written. It is not returned.
+        // Postgres holds pg_advisory_xact_lock for this shop, so parallel submits cannot take the
+        // same number. H2 has no advisory locks and allows another statement after a unique
+        // violation, so a collision there retries in this transaction.
+        long orderId = 0;
+        String parchiRef = null;
+        for (int attempt = 0; attempt < 8; attempt++) {
+            parchiRef = ParchiRefs.allocate(jdbc, shop.id());
+            try {
+                orderId = insertReturningId(
+                        "INSERT INTO parchi_orders (shop_id, customer_user_id, customer_name, customer_phone, raw_parchi_text, content_hash, guest_token_hash, "
+                                + "origin, status, payment_status, estimated_subtotal, version, parchi_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'UNPAID', ?, 0, ?)",
+                        shop.id(), linked, name, phone, rawText, contentHash, tokenHash, guest ? "PUBLIC" : "SHOP", status, subtotal, parchiRef);
+                break;
+            } catch (DataIntegrityViolationException ex) {
+                if (attempt == 7 || !ParchiRefs.isRefCollision(ex)) throw ex;
+            }
+        }
 
         List<Long> lineIds = insertLines(orderId, priced);
         List<GuestLine> out = new ArrayList<>();
@@ -178,7 +194,7 @@ public class PublicService {
 
         audit.log(AuditService.PARCHI_SUBMITTED, null, shop.id(), ip, Map.of("parchiId", orderId, "lines", priced.size(), "status", status,
                 "origin", guest ? "PUBLIC" : "SHOP"));
-        return new GuestParchiCreated(orderId, orderId, token, status, subtotal, subtotal, warnings, out, createdAt);
+        return new GuestParchiCreated(orderId, orderId, token, status, subtotal, subtotal, warnings, out, createdAt, parchiRef);
     }
 
     private record Priced(Long itemId, String canonicalName, String raw, String type, BigDecimal qty, String unit,
@@ -249,11 +265,11 @@ public class PublicService {
     }
 
     public GuestParchiView read(long id, String token) {
-        record Row(String hash, long shopId, String customerName, String status, BigDecimal est, BigDecimal fin, OffsetDateTime at) {}
+        record Row(String hash, long shopId, String customerName, String status, BigDecimal est, BigDecimal fin, OffsetDateTime at, String parchiRef) {}
         RowMapper<Row> m = (rs, i) -> new Row(rs.getString("guest_token_hash"), rs.getLong("shop_id"), rs.getString("customer_name"),
                 rs.getString("status"), rs.getBigDecimal("estimated_subtotal"),
-                rs.getBigDecimal("final_payable"), rs.getObject("created_at", OffsetDateTime.class));
-        List<Row> rows = jdbc.query("SELECT guest_token_hash, shop_id, customer_name, status, estimated_subtotal, final_payable, created_at "
+                rs.getBigDecimal("final_payable"), rs.getObject("created_at", OffsetDateTime.class), rs.getString("parchi_ref"));
+        List<Row> rows = jdbc.query("SELECT guest_token_hash, shop_id, customer_name, status, estimated_subtotal, final_payable, created_at, parchi_ref "
                 + "FROM parchi_orders WHERE id = ? AND deleted_at IS NULL", m, id);
         Row row = rows.isEmpty() ? null : rows.get(0);
 
@@ -273,7 +289,7 @@ public class PublicService {
                         rs.getString("raw_line_text"), rs.getString("requested_type"), rs.getBigDecimal("requested_qty"),
                         rs.getString("requested_unit"), rs.getBigDecimal("unit_rate_snapshot"), rs.getBigDecimal("estimated_line_total"),
                         rs.getString("line_status"), rs.getBigDecimal("actual_qty"), rs.getBigDecimal("actual_line_total")), id);
-        return new GuestParchiView(id, shop[0], shop[1], shop[2], row.customerName(), row.status(), row.est(), row.fin(), lines, row.at());
+        return new GuestParchiView(id, shop[0], shop[1], shop[2], row.customerName(), row.status(), row.est(), row.fin(), lines, row.at(), row.parchiRef());
     }
 
     /**

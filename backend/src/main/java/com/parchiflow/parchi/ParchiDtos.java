@@ -19,7 +19,7 @@ public final class ParchiDtos {
 
     public record ParchiSummary(long id, String customerName, String customerPhone, String origin, String status,
                                 BigDecimal estimatedSubtotal, BigDecimal finalPayable, int lineCount, long version,
-                                OffsetDateTime createdAt, OffsetDateTime finalizedAt) {}
+                                OffsetDateTime createdAt, OffsetDateTime finalizedAt, String parchiRef) {}
 
     public record ParchiLineDto(long id, Long rateCardItemId, String canonicalName, String rawLineText, String requestedType,
                                 BigDecimal requestedQty, String requestedUnit, BigDecimal actualQty, String actualUnit,
@@ -30,7 +30,7 @@ public final class ParchiDtos {
                                String rawParchiText, BigDecimal estimatedSubtotal,
                                BigDecimal actualSubtotal, BigDecimal roundOff, BigDecimal finalPayable, long version,
                                OffsetDateTime createdAt, OffsetDateTime finalizedAt, List<ParchiLineDto> lines,
-                               List<String> warnings) {}
+                               List<String> warnings, String parchiRef) {}
 
     public record ReconcileLine(
             @NotNull @Min(1) Long lineId,

@@ -60,6 +60,8 @@ export function ShopDashboard() {
         address: get("address") || null,
         defaultLanguage: get("defaultLanguage"),
         upiId: get("upiId") || null,
+        roundOffMode: get("roundOffMode"),
+        varianceThresholdPct: Number(get("varianceThresholdPct")),
       });
       setShop(updated);
       setSaved(true);
@@ -153,6 +155,16 @@ export function ShopDashboard() {
                 ))}
               </select>
             </div>
+            <div className="space-y-1.5">
+              <label htmlFor="f-roundOffMode" className="text-sm font-semibold">{t.roundOffMode}</label>
+              <select id="f-roundOffMode" name="roundOffMode" defaultValue={shop.roundOffMode} className={`${selectClass} w-full`}>
+                <option value="NONE">{t.roundNone}</option>
+                <option value="NEAREST_RUPEE">{t.roundNearest}</option>
+                <option value="FLOOR_RUPEE">{t.roundFloor}</option>
+              </select>
+            </div>
+            <Field label={t.varianceThreshold} name="varianceThresholdPct" type="number" inputMode="decimal"
+              defaultValue={String(shop.varianceThresholdPct)} required maxLength={6} />
             {error && <p role="alert" className={alertClass}>{error}</p>}
             <div className="flex items-center gap-3">
               <Button type="submit" disabled={busy}>

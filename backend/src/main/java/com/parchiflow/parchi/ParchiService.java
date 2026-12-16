@@ -58,7 +58,7 @@ public class ParchiService {
         int sz = Math.max(1, Math.min(size, 100));
         int off = Math.max(0, Math.min(page, 10_000)) * sz;
         String base = "SELECT o.id, o.customer_name, o.customer_phone, o.origin, o.status, o.estimated_subtotal, "
-                + "o.final_payable, o.version, o.created_at, o.finalized_at, (SELECT COUNT(*) FROM parchi_lines l WHERE l.parchi_order_id = o.id) AS n "
+                + "o.final_payable, o.version, o.created_at, o.finalized_at, o.parchi_ref, (SELECT COUNT(*) FROM parchi_lines l WHERE l.parchi_order_id = o.id) AS n "
                 + "FROM parchi_orders o WHERE o.shop_id = ? AND o.deleted_at IS NULL";
         List<Object> args = new ArrayList<>(List.of(me.shopId()));
         if (status != null && !status.isBlank()) {
@@ -71,24 +71,24 @@ public class ParchiService {
         return jdbc.query(base, (rs, i) -> new ParchiSummary(rs.getLong("id"), rs.getString("customer_name"), rs.getString("customer_phone"),
                 rs.getString("origin"), rs.getString("status"),
                 rs.getBigDecimal("estimated_subtotal"), rs.getBigDecimal("final_payable"), rs.getInt("n"), rs.getLong("version"),
-                rs.getObject("created_at", OffsetDateTime.class), rs.getObject("finalized_at", OffsetDateTime.class)), args.toArray());
+                rs.getObject("created_at", OffsetDateTime.class), rs.getObject("finalized_at", OffsetDateTime.class), rs.getString("parchi_ref")), args.toArray());
     }
 
     private record Order(long id, String shopName, String upiId, String customerName, String phone, String origin, String status,
                          String raw, BigDecimal est, BigDecimal act, BigDecimal roundOff, BigDecimal fin, long version,
-                         OffsetDateTime createdAt, OffsetDateTime finalizedAt, String roundMode, BigDecimal variancePct) {}
+                         OffsetDateTime createdAt, OffsetDateTime finalizedAt, String roundMode, BigDecimal variancePct, String parchiRef) {}
 
     private Order order(long shopId, long id) {
         List<Order> rows = jdbc.query("SELECT o.id, o.customer_name, o.customer_phone, o.origin, o.status, o.raw_parchi_text, "
                         + "o.estimated_subtotal, o.actual_subtotal, o.round_off, o.final_payable, o.version, o.created_at, o.finalized_at, "
-                        + "s.shop_name, s.upi_id, s.round_off_mode, s.variance_threshold_pct FROM parchi_orders o "
+                        + "s.shop_name, s.upi_id, s.round_off_mode, s.variance_threshold_pct, o.parchi_ref FROM parchi_orders o "
                         + "JOIN shops s ON s.id = o.shop_id WHERE o.id = ? AND o.shop_id = ? AND o.deleted_at IS NULL",
                 (rs, i) -> new Order(rs.getLong("id"), rs.getString("shop_name"), rs.getString("upi_id"), rs.getString("customer_name"), rs.getString("customer_phone"),
                         rs.getString("origin"), rs.getString("status"),
                         rs.getString("raw_parchi_text"), rs.getBigDecimal("estimated_subtotal"), rs.getBigDecimal("actual_subtotal"),
                         rs.getBigDecimal("round_off"), rs.getBigDecimal("final_payable"), rs.getLong("version"),
                         rs.getObject("created_at", OffsetDateTime.class), rs.getObject("finalized_at", OffsetDateTime.class),
-                        rs.getString("round_off_mode"), rs.getBigDecimal("variance_threshold_pct")), id, shopId);
+                        rs.getString("round_off_mode"), rs.getBigDecimal("variance_threshold_pct"), rs.getString("parchi_ref")), id, shopId);
         if (rows.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "Parchi not found");
         return rows.get(0);
     }
@@ -111,7 +111,7 @@ public class ParchiService {
     private ParchiDetail detail(Order o, List<String> warnings) {
         List<ParchiLineDto> ls = lines(o.id());
         return new ParchiDetail(o.id(), o.shopName(), o.upiId(), o.customerName(), o.phone(), o.origin(), o.status(),
-                o.raw(), o.est(), o.act(), o.roundOff(), o.fin(), o.version(), o.createdAt(), o.finalizedAt(), ls, warnings);
+                o.raw(), o.est(), o.act(), o.roundOff(), o.fin(), o.version(), o.createdAt(), o.finalizedAt(), ls, warnings, o.parchiRef());
     }
 
     /**

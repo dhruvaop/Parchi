@@ -10,6 +10,17 @@ describe("i18n key completeness", () => {
     expect(LANGUAGES.map((l) => l.code).sort()).toEqual([...LANGS].sort());
   });
 
+  it("keeps Assamese distinct from Bengali", () => {
+    const as = raw.as;
+    const bn = raw.bn;
+    const keys = Object.keys(as);
+    const same = keys.filter((key) => as[key as keyof typeof as] === bn[key as keyof typeof bn]);
+    expect(same.length / keys.length).toBeLessThanOrEqual(0.1);
+    for (const value of Object.values(as)) {
+      expect(value.includes("র")).toBe(false);
+    }
+  });
+
   it("gives every locale every English key", () => {
     const en = raw.en;
     const keys = Object.keys(en).sort();

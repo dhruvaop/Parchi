@@ -9,6 +9,8 @@ export type Shop = {
   address: string | null;
   defaultLanguage: string;
   upiId: string | null;
+  roundOffMode: string;
+  varianceThresholdPct: number;
 };
 export type AuthResponse = { accessToken: string; expiresInSeconds: number; user: User; shop: Shop };
 
@@ -28,6 +30,8 @@ export type ShopUpdateInput = {
   address: string | null;
   defaultLanguage: string;
   upiId?: string | null;
+  roundOffMode?: string | null;
+  varianceThresholdPct?: number | null;
 };
 
 /** Error with the HTTP status; `message` is server text (plain string — render only as a text node). */
@@ -44,7 +48,7 @@ async function request<T>(path: string, opts: { method?: string; body?: unknown;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`; // access token lives in React memory only
   if (opts.credentials === "include") {
-    const csrf = sessionStorage.getItem("pf_csrf");
+    const csrf = localStorage.getItem("pf_csrf");
     if (csrf) headers["X-XSRF-TOKEN"] = csrf;
   }
   let res: Response;
@@ -68,7 +72,7 @@ async function request<T>(path: string, opts: { method?: string; body?: unknown;
     /* empty or non-JSON body */
   }
   const csrf = res.headers.get("X-XSRF-TOKEN");
-  if (csrf) sessionStorage.setItem("pf_csrf", csrf);
+  if (csrf) localStorage.setItem("pf_csrf", csrf);
   if (!res.ok) {
     const msg = typeof data === "object" && data !== null && typeof (data as { message?: unknown }).message === "string"
       ? (data as { message: string }).message
@@ -97,7 +101,7 @@ export async function refreshSession(): Promise<RefreshResponse | null> {
   let res: Response;
   try {
     const headers: Record<string, string> = { Accept: "application/json" };
-    const csrf = sessionStorage.getItem("pf_csrf");
+    const csrf = localStorage.getItem("pf_csrf");
     if (csrf) headers["X-XSRF-TOKEN"] = csrf;
     res = await fetch(`${BASE}/api/auth/refresh`, {
       method: "POST",
@@ -106,7 +110,7 @@ export async function refreshSession(): Promise<RefreshResponse | null> {
       cache: "no-store",
     });
     const next = res.headers.get("X-XSRF-TOKEN");
-    if (next) sessionStorage.setItem("pf_csrf", next);
+    if (next) localStorage.setItem("pf_csrf", next);
   } catch {
     return null;
   }
@@ -279,6 +283,7 @@ export function parsedToLine(p: ParsedLine): GuestLineInput {
 export type ParchiSummary = {
   id: number; customerName: string | null; customerPhone: string | null; origin: string; status: string;
   estimatedSubtotal: number | null; finalPayable: number | null; lineCount: number; version: number; createdAt: string;
+  parchiRef: string;
 };
 export type ParchiLine = {
   id: number; rateCardItemId: number | null; canonicalName: string | null; rawLineText: string | null; requestedType: RequestedType;
@@ -289,9 +294,11 @@ export type ParchiDetail = {
   id: number; shopName: string; upiId: string | null; customerName: string | null; customerPhone: string | null; origin: string; status: string;
   estimatedSubtotal: number | null; actualSubtotal: number | null; roundOff: number | null;
   finalPayable: number | null; version: number; createdAt: string; lines: ParchiLine[]; warnings: string[];
+  parchiRef: string;
 };
 export type ReconcileLineInput = {
   lineId: number; actualQty?: string | null; actualUnit?: string | null; lineStatus: string; overrideUnitRate?: string | null;
+  substitutedItemId?: number | null; substitutionNote?: string | null;
 };
 
 export const listParchis = (token: string, status?: string) =>
