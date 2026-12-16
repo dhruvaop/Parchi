@@ -45,6 +45,8 @@ public final class ParchiRefs {
             return;
         }
         if (!postgres) return;
-        jdbc.queryForObject("SELECT pg_advisory_xact_lock(?)", Long.class, shopId);
+        // pg_advisory_xact_lock returns void. The Postgres JDBC driver cannot read that as a
+        // number ("Bad value for type long"), and Spring reports the conversion as a conflict.
+        jdbc.query("SELECT pg_advisory_xact_lock(?)", rs -> { }, shopId);
     }
 }

@@ -166,7 +166,9 @@ public class PublicService {
         String status = anyMissing ? "DRAFT" : "ESTIMATED";
         Long linked = guest ? customerUserId : null;
         // payment_status is NOT NULL, so the retained column is still written. It is not returned.
-        // Postgres holds pg_advisory_xact_lock for this shop. H2 retries if two submits still pick the same ref.
+        // Postgres holds pg_advisory_xact_lock for this shop, so parallel submits cannot take the
+        // same number. H2 has no advisory locks and allows another statement after a unique
+        // violation, so a collision there retries in this transaction.
         long orderId = 0;
         String parchiRef = null;
         for (int attempt = 0; attempt < 8; attempt++) {
