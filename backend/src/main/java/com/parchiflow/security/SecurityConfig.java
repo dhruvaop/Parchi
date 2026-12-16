@@ -86,7 +86,7 @@ public class SecurityConfig {
         CorsConfiguration cfg = new CorsConfiguration();
         cfg.setAllowedOrigins(List.of(OriginParser.normalize(props.cors().allowedOrigin()))); // exact origin only; never "*"
         cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        cfg.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Parchi-Token", "Idempotency-Key"));
+        cfg.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Parchi-Token", "X-XSRF-TOKEN", "Idempotency-Key"));
         cfg.setAllowCredentials(true); // refresh cookie; origin list is one exact origin, never "*"
         cfg.addExposedHeader("X-XSRF-TOKEN");
         cfg.setMaxAge(600L);

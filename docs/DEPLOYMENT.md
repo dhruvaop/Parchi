@@ -13,7 +13,7 @@ Local runs and the default test suite stay on H2 in PostgreSQL mode. Nothing her
 |---|---|---|---|
 | Frontend | Vercel (Hobby) | Node.js 22, `npm run build` in `frontend/` | `frontend/dist` |
 | Backend | Render web service (Free, Docker, Singapore) | `backend/Dockerfile`, Java 21, Spring Boot 3.5 | `parchiflow-backend.jar` |
-| Database | Neon Postgres 18 (Free, Singapore) | Flyway V1–V6, run from a laptop as the owner role | Schema in `public` |
+| Database | Neon Postgres 18 (Free, Singapore) | Flyway V1–V11, run from a laptop as the owner role | Schema in `public` |
 
 ```
 Browser ──HTTPS──▶ Vercel (SPA) ──HTTPS──▶ Render (Spring Boot, prod) ──JDBC/TLS, parchi_app──▶ Neon (direct host)
@@ -22,9 +22,9 @@ Laptop ── Flyway as the owner role, direct host, sslmode=verify-full ──�
 
 The browser never opens a database connection. Do not install the Neon integration on the Vercel project.
 
-**CORS.** `ALLOWED_ORIGIN` is one exact origin (`app.cors.allowed-origin`). It is trimmed and must be `http(s)://host[:port]`. Wildcards, lists, paths, and credentials in the value are rejected at startup. A blank value stops startup. Methods: `GET, POST, PUT, PATCH, DELETE, OPTIONS`. Request headers: `Authorization, Content-Type, X-Parchi-Token, Idempotency-Key`. Preflight cache: 600 seconds. `allowCredentials` is false. Production value is the Vercel production origin only, for example `https://<project>.vercel.app`. Never `*.vercel.app`. Preview deployment URLs are out of scope.
+**CORS.** `ALLOWED_ORIGIN` is one exact origin (`app.cors.allowed-origin`). It is trimmed and must be `http(s)://host[:port]`. Wildcards, lists, paths, and credentials in the value are rejected at startup. A blank value stops startup. Methods: `GET, POST, PUT, PATCH, DELETE, OPTIONS`. Request headers: `Authorization, Content-Type, X-Parchi-Token, X-XSRF-TOKEN, Idempotency-Key`. The response exposes `X-XSRF-TOKEN`. Preflight cache: 600 seconds. `allowCredentials` is true, and the origin list is that one origin, never `*`. Production value is the Vercel production origin only, for example `https://<project>.vercel.app`. Never `*.vercel.app`. Preview deployment URLs are out of scope.
 
-**JWT.** Stateless Bearer HS256. Access tokens last 15 minutes. The SPA keeps the token in memory; a reload signs the user out. No cookies, so CSRF is disabled on purpose. `credentials` stay `omit`.
+**JWT.** Access tokens are Bearer HS256 and last 15 minutes (900 seconds). The SPA keeps the access token in memory. The refresh token is the HttpOnly Secure cookie `pf_refresh` (SameSite=None, Path=`/api/auth`, 7 days). Auth calls use `credentials: include`. CSRF on `POST /api/auth/refresh` and `POST /api/auth/logout` checks the Origin and requires `X-XSRF-TOKEN` to match the `XSRF-TOKEN` cookie.
 
 **Client IP.** `RateLimitFilter` keys buckets on `req.getRemoteAddr()`. The prod profile sets Tomcat's `RemoteIpValve` (`server.forward-headers-strategy: native`, `x-forwarded-for`, `x-forwarded-proto`) so the address comes from Render. Do not switch the strategy to `framework`, and do not clear the internal-proxies list. The three `SERVER_*` variables below only override those defaults.
 
@@ -90,9 +90,9 @@ mvn -B flyway:migrate \
   -Dflyway.password='<owner-password>'
 ```
 
-Expect `Successfully applied` through version 6, or that the schema is up to date. Versions are recorded in `flyway_schema_history`.
+Expect `Successfully applied` through version 11, or that the schema is up to date. Versions are recorded in `flyway_schema_history`. V7 is already applied in production. Apply V8–V11 before the API that uses them is deployed. V10 rewrites `ck_po_status` and `ck_shops_lang`. It does not drop `payment_status`, `payment_mode`, or `udhaar_records`.
 
-There is no seed. No Flyway data migration, no `CommandLineRunner`, and no SQL seed file. After V1–V6, create the first shopkeeper with `POST /api/auth/register`, then add rate-card rows through the API.
+There is no seed. No Flyway data migration, no `CommandLineRunner`, and no SQL seed file. After the schema is current, create the first shopkeeper with `POST /api/auth/register`, then add rate-card rows through the API.
 
 `V6__perf_indexes.sql` is applied from that exact file. Do not edit or renumber it; Flyway checksums it.
 
@@ -137,6 +137,14 @@ Check, connected as `parchi_app`: `CREATE TABLE x(i int)`, `UPDATE audit_logs SE
 
 There are no default table privileges. After every later migration, grant on the new tables again. Append-only tables get `SELECT` and `INSERT` only.
 
+After V8–V11, still as the owner, grant the two new tables. `upi_id` is a column on `shops`, which already has `UPDATE`. The API inserts, selects, and updates `refresh_tokens` (rotation and revocation). It does not delete those rows. It selects, inserts, and deletes `shop_page_layout` (a save replaces the shop's rows). Re-run the sequence grant so the new identity sequences are usable if default privileges were not already in place.
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON refresh_tokens TO parchi_app;
+GRANT SELECT, INSERT, DELETE ON shop_page_layout TO parchi_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO parchi_app;
+```
+
 Rotate `parchi_app`'s password after setup and if it might have leaked, then update `DB_PASSWORD` on Render.
 
 ## 4. Backend — Render
@@ -163,7 +171,7 @@ Set the §2 variables before the first deploy. `ALLOWED_ORIGIN` can be a tempora
 
 `frontend/vercel.json` rewrites every path except `/assets/*` to `/index.html`, so a missing hashed file returns 404 instead of the SPA shell. `/p/<shopSlug>` is client-side routing and does fall back to `index.html`.
 
-Headers on every path: `Content-Security-Policy-Report-Only` (`default-src 'none'`, `script-src 'self'`, `style-src 'self'`, `img-src` is `'self' data:`, `connect-src 'self' https://*.onrender.com`, `font-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera, microphone, geolocation and payment disabled), and `Cross-Origin-Opener-Policy: same-origin`. The CSP does not mention `vercel.live`. `connect-src` is a wildcard only while the policy is Report-Only. Before it is enforced, `connect-src` must be narrowed to the exact backend origin (for example `https://<backend>.onrender.com`). `/assets/(.*)` is `Cache-Control: public, max-age=31536000, immutable`. Other paths are `Cache-Control: no-cache`. Leave the CSP in Report-Only until the browser console is clean; `style-src` stays `'self'` unless a report shows inline styles.
+Headers on every path: `Content-Security-Policy-Report-Only` (`default-src 'none'`, `script-src 'self'`, `style-src 'self'`, `img-src` is `'self' data: https://upload.wikimedia.org`, `connect-src 'self' https://*.onrender.com`, `font-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera, microphone, geolocation and payment disabled), and `Cross-Origin-Opener-Policy: same-origin`. The CSP does not mention `vercel.live`. `connect-src` is a wildcard only while the policy is Report-Only. Before it is enforced, `connect-src` must be narrowed to the exact backend origin (for example `https://<backend>.onrender.com`). `/assets/(.*)` is `Cache-Control: public, max-age=31536000, immutable`. Other paths are `Cache-Control: no-cache`. Leave the CSP in Report-Only until the browser console is clean; `style-src` stays `'self'` unless a report shows inline styles.
 
 | Setting | Value |
 |---|---|
