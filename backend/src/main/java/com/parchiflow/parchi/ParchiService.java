@@ -46,7 +46,7 @@ public class ParchiService {
         int off = Math.max(0, Math.min(page, 10_000)) * sz;
         String base = "SELECT o.id, o.customer_name, o.customer_phone, o.origin, o.status, o.payment_status, o.payment_mode, o.estimated_subtotal, "
                 + "o.final_payable, o.version, o.created_at, o.finalized_at, (SELECT COUNT(*) FROM parchi_lines l WHERE l.parchi_order_id = o.id) AS n "
-                + "FROM parchi_orders o WHERE o.shop_id = ?";
+                + "FROM parchi_orders o WHERE o.shop_id = ? AND o.deleted_at IS NULL";
         List<Object> args = new ArrayList<>(List.of(me.shopId()));
         if (status != null && !status.isBlank()) {
             String st = status.trim().toUpperCase(Locale.ROOT);
@@ -67,7 +67,7 @@ public class ParchiService {
 
     private Order order(long shopId, long id) {
         List<Order> rows = jdbc.query("SELECT o.*, s.shop_name, s.round_off_mode, s.variance_threshold_pct FROM parchi_orders o "
-                        + "JOIN shops s ON s.id = o.shop_id WHERE o.id = ? AND o.shop_id = ?",
+                        + "JOIN shops s ON s.id = o.shop_id WHERE o.id = ? AND o.shop_id = ? AND o.deleted_at IS NULL",
                 (rs, i) -> new Order(rs.getLong("id"), rs.getString("shop_name"), rs.getString("customer_name"), rs.getString("customer_phone"),
                         rs.getString("origin"), rs.getString("status"), rs.getString("payment_status"), rs.getString("payment_mode"),
                         rs.getString("raw_parchi_text"), rs.getBigDecimal("estimated_subtotal"), rs.getBigDecimal("actual_subtotal"),
@@ -102,6 +102,23 @@ public class ParchiService {
                 udhaar != null && udhaar > 0, warnings, text, WhatsAppLink.build(o.phone(), text));
     }
 
+    /**
+     * Hide the slip. The row stays. udhaar_records is never updated or deleted: a credit already written
+     * for this parchi remains on the ledger, and a later settlement may still mark this hidden row paid.
+     * A missing id, another shop's id, and a slip that is already hidden are the same 404.
+     */
+    @Transactional
+    public void delete(AuthUser me, long id, String ip) {
+        int n = jdbc.update("UPDATE parchi_orders SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND shop_id = ? AND deleted_at IS NULL",
+                id, me.shopId());
+        if (n != 1) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Parchi not found");
+        }
+        Integer udhaar = jdbc.queryForObject("SELECT COUNT(*) FROM udhaar_records WHERE parchi_order_id = ?", Integer.class, id);
+        audit.log(AuditService.PARCHI_DELETED, me.userId(), me.shopId(), ip,
+                Map.of("parchiId", id, "udhaarKept", udhaar != null && udhaar > 0));
+    }
+
     // ------------------------------------------------------------------ reconcile
 
     @Transactional
@@ -122,7 +139,7 @@ public class ParchiService {
 
         // Claim the optimistic lock FIRST; everything below rolls back with it.
         int claimed = jdbc.update("UPDATE parchi_orders SET version = version + 1 WHERE id = ? AND shop_id = ? AND version = ? "
-                + "AND status NOT IN ('FINALIZED', 'SETTLED', 'CANCELLED')", id, me.shopId(), r.version());
+                + "AND deleted_at IS NULL AND status NOT IN ('FINALIZED', 'SETTLED', 'CANCELLED')", id, me.shopId(), r.version());
         if (claimed != 1) throw new ApiException(HttpStatus.CONFLICT, "Parchi was modified concurrently; reload and retry");
 
         Map<Long, ParchiLineDto> current = new LinkedHashMap<>();
@@ -167,10 +184,13 @@ public class ParchiService {
         }
         String status = finalize ? (paymentMode != null ? "SETTLED" : "FINALIZED") : "WEIGHING";
         String payStatus = paymentMode != null ? "PAID" : o.paymentStatus();
-        jdbc.update("UPDATE parchi_orders SET actual_subtotal = ?, round_off = ?, final_payable = ?, status = ?, payment_status = ?, "
+        int saved = jdbc.update("UPDATE parchi_orders SET actual_subtotal = ?, round_off = ?, final_payable = ?, status = ?, payment_status = ?, "
                         + "payment_mode = COALESCE(?, payment_mode), finalized_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE finalized_at END "
-                        + "WHERE id = ? AND shop_id = ?",
+                        + "WHERE id = ? AND shop_id = ? AND deleted_at IS NULL",
                 actual, roundOff, fin, status, payStatus, paymentMode, finalize, id, me.shopId());
+        if (saved != 1) {
+            throw new ApiException(HttpStatus.CONFLICT, "Parchi was modified concurrently; reload and retry");
+        }
         audit.log(finalize ? AuditService.PARCHI_FINALIZED : AuditService.PARCHI_RECONCILED, me.userId(), me.shopId(), ip,
                 Map.of("parchiId", id, "linesUpdated", updates.size(), "status", status, "finalPayable", fin.toPlainString()));
         return detail(order(me.shopId(), id), warnings);

@@ -12,6 +12,8 @@ dist/
 *.mv.db
 *.trace.db
 backend/data/
+# Vercel CLI link and pulled env (vercel pull). Never commit.
+.vercel/
 # OS / IDE
 .DS_Store
 .idea/

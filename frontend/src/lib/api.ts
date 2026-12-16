@@ -261,6 +261,8 @@ export const createShopParchi = (token: string, body: GuestParchiInput) =>
   request<ParchiDetail>("/api/parchis", { method: "POST", token, body });
 export const reconcileParchi = (token: string, id: number, body: { version: number; finalize?: boolean; lines: ReconcileLineInput[] }) =>
   request<ParchiDetail>(`/api/parchis/${id}/reconcile`, { method: "PUT", token, body });
+export const deleteParchi = (token: string, id: number) =>
+  request<null>(`/api/parchis/${id}`, { method: "DELETE", token });
 
 export type UdhaarEntry = {
   id: number; customerRef: string; customerName: string | null; customerPhone: string | null; parchiOrderId: number | null;
