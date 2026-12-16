@@ -4,6 +4,9 @@ import com.parchiflow.pub.PublicDtos.CreateGuestParchiRequest;
 import com.parchiflow.pub.PublicDtos.GuestParchiCreated;
 import com.parchiflow.pub.PublicDtos.GuestParchiView;
 import com.parchiflow.pub.PublicDtos.PublicShop;
+import com.parchiflow.security.CustomerPrincipal;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -36,7 +39,7 @@ public class PublicController {
         return parse.parse(service.shopId(slug), body.rawText());
     }
 
-    @GetMapping("/shops/{slug}")
+    @GetMapping({"/shops/{slug}", "/shops/{slug}/catalog"})
     public PublicShop shop(@PathVariable String slug) {
         return service.shop(slug);
     }
@@ -44,12 +47,26 @@ public class PublicController {
     @PostMapping("/shops/{slug}/parchis")
     @ResponseStatus(HttpStatus.CREATED)
     public GuestParchiCreated submit(@PathVariable String slug, @Valid @RequestBody CreateGuestParchiRequest body, HttpServletRequest req) {
-        return service.submit(slug, body, req.getRemoteAddr());
+        return service.submit(slug, body, req.getRemoteAddr(), customerId());
+    }
+
+    /** A customer access token links the parchi. A guest, or a shopkeeper token, stays unlinked. */
+    private static Long customerId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof CustomerPrincipal c) return c.userId();
+        return null;
     }
 
     /** Token is read from a header only (never the URL). Missing/wrong token and unknown id are the same 404. */
     @GetMapping("/parchis/{id}")
     public GuestParchiView read(@PathVariable long id, @RequestHeader(name = "X-Parchi-Token", required = false) String token) {
         return service.read(id, token);
+    }
+
+    /** Spec path: the shop slug and the guest token are checked together. */
+    @GetMapping("/shops/{slug}/parchis/{id}")
+    public GuestParchiView readInShop(@PathVariable String slug, @PathVariable long id,
+                                      @RequestHeader(name = "X-Parchi-Token", required = false) String token) {
+        return service.readInShop(slug, id, token);
     }
 }

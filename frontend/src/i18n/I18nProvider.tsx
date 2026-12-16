@@ -3,9 +3,8 @@ import { LANGUAGES, translations, type LangCode, type Messages } from "./transla
 
 const STORAGE_KEY = "pf.lang"; // UI preference only — never put tokens/secrets in localStorage.
 
-// BCP-47 tags for <html lang>; Hinglish is Hindi in Latin script.
 const HTML_LANG: Record<LangCode, string> = {
-  en: "en", hinglish: "hi-Latn", hi: "hi", bn: "bn", mr: "mr", ta: "ta", te: "te", gu: "gu", kn: "kn", ml: "ml", pa: "pa", or: "or",
+  en: "en", hi: "hi", bn: "bn", gu: "gu", mr: "mr", ta: "ta", te: "te", kn: "kn", ml: "ml", pa: "pa", or: "or", as: "as",
 };
 
 type Ctx = { lang: LangCode; setLang: (l: LangCode) => void; t: Messages };

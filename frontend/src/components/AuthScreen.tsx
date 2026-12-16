@@ -5,21 +5,35 @@ import { Field } from "@/components/Field";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { alertClass, focusRing } from "@/lib/controls";
-import { errorText } from "@/lib/errors";
+import { authError } from "@/lib/errors";
 
 type Mode = "login" | "register";
 
-export function AuthScreen() {
+export function AuthScreen({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => void }) {
   const { t } = useI18n();
   const { login, register } = useAuth();
-  const [mode, setMode] = useState<Mode>("login");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fields, setFields] = useState<Record<string, string>>({});
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const get = (k: string) => String(f.get(k) ?? "").trim();
+    const next: Record<string, string> = {};
+    if (mode === "login") {
+      if (!get("identifier")) next.identifier = t.valRequired;
+      if (!String(f.get("password") ?? "")) next.password = t.valRequired;
+    } else {
+      if (!get("ownerName")) next.ownerName = t.valRequired;
+      if (!get("shopName")) next.shopName = t.valRequired;
+      if (!get("phone") && !get("email")) next.phone = t.valRequired;
+      if (get("phone") && !/^[6-9]\d{9}$/.test(get("phone").replace(/\D/g, "").replace(/^91/, "").replace(/^0/, ""))) next.phone = t.valPhone;
+      if (get("email") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(get("email"))) next.email = t.valEmail;
+      if (String(f.get("password") ?? "").length < 8) next.password = t.valPasswordMin.replace("{min}", "8");
+    }
+    setFields(next);
+    if (Object.keys(next).length > 0) return;
     setBusy(true);
     setError(null);
     try {
@@ -37,15 +51,16 @@ export function AuthScreen() {
         });
       }
     } catch (err) {
-      setError(errorText(err, t));
+      setError(authError(err, t));
     } finally {
       setBusy(false);
     }
   }
 
   function switchMode(m: Mode) {
-    setMode(m);
+    onMode(m);
     setError(null);
+    setFields({});
   }
 
   return (
@@ -71,13 +86,13 @@ export function AuthScreen() {
       {/* key resets the uncontrolled inputs when switching tabs */}
       <form key={mode} onSubmit={onSubmit} className="mt-5 space-y-4" noValidate>
         {mode === "login" ? (
-          <Field label={t.identifier} name="identifier" autoComplete="username" required maxLength={160} />
+          <Field label={t.identifier} name="identifier" autoComplete="username" required maxLength={160} error={fields.identifier} />
         ) : (
           <>
-            <Field label={t.ownerName} name="ownerName" autoComplete="name" required maxLength={120} />
-            <Field label={t.shopName} name="shopName" required maxLength={120} />
-            <Field label={t.phone} name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={20} />
-            <Field label={t.email} name="email" type="email" autoComplete="email" maxLength={160} />
+            <Field label={t.ownerName} name="ownerName" autoComplete="name" required maxLength={120} error={fields.ownerName} />
+            <Field label={t.shopName} name="shopName" required maxLength={120} error={fields.shopName} />
+            <Field label={t.phone} name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={20} error={fields.phone} />
+            <Field label={t.email} name="email" type="email" autoComplete="email" maxLength={160} error={fields.email} />
           </>
         )}
         <Field
@@ -89,11 +104,12 @@ export function AuthScreen() {
           minLength={mode === "register" ? 8 : undefined}
           maxLength={72}
           hint={mode === "register" ? t.passwordHint : undefined}
+          error={fields.password}
         />
         {mode === "register" && (
           <>
             <Field label={t.shopSlug} name="shopSlug" optional maxLength={60} hint={t.shopSlugHint} autoCapitalize="none" />
-            <Field label={t.whatsappPhone} name="whatsappPhone" type="tel" inputMode="numeric" optional maxLength={20} />
+            <Field label={t.contactNumber} name="whatsappPhone" type="tel" inputMode="numeric" optional maxLength={20} />
           </>
         )}
         {error && <p role="alert" className={alertClass}>{error}</p>}

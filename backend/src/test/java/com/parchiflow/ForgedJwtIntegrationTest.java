@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.parchiflow.config.AppProperties;
+import com.parchiflow.security.JwtService;
 import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -42,7 +43,8 @@ class ForgedJwtIntegrationTest {
         Date later = new Date(System.currentTimeMillis() + 60_000);
 
         // control: same shape, fully valid => 200
-        String ok = Jwts.builder().subject(uid).claim("role", "SHOPKEEPER").expiration(later).signWith(key(), Jwts.SIG.HS256).compact();
+        String ok = Jwts.builder().subject(uid).claim("role", "SHOPKEEPER").audience().add(JwtService.AUD_SHOPKEEPER).and()
+                .expiration(later).signWith(key(), Jwts.SIG.HS256).compact();
         mvc.perform(get("/api/shop/me").header("Authorization", "Bearer " + ok)).andExpect(status().isOk());
 
         // 1. missing exp
@@ -62,7 +64,8 @@ class ForgedJwtIntegrationTest {
         // 5. valid shape but user id that does not exist in the DB
         expect401(Jwts.builder().subject("999999999").claim("role", "SHOPKEEPER").expiration(later).signWith(key(), Jwts.SIG.HS256).compact());
         // 6. client-supplied shopId claim is irrelevant: still resolves to the DB shop of `sub`
-        String withShopClaim = Jwts.builder().subject(uid).claim("role", "SHOPKEEPER").claim("shopId", 1).expiration(later)
+        String withShopClaim = Jwts.builder().subject(uid).claim("role", "SHOPKEEPER").claim("shopId", 1)
+                .audience().add(JwtService.AUD_SHOPKEEPER).and().expiration(later)
                 .signWith(key(), Jwts.SIG.HS256).compact();
         mvc.perform(get("/api/shop/me").header("Authorization", "Bearer " + withShopClaim))
                 .andExpect(status().isOk())

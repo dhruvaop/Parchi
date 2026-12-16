@@ -1,23 +1,23 @@
 /**
  * 12-language dictionary (Language Audit MVP set + a few Stage 2 additions). Source of truth: ./messages.json.
  * Plain strings only: always rendered as text nodes (never as HTML). "ParchiFlow" and "Dhruva Bhattacharya" stay untranslated.
- * "Hinglish" = Hindi written in Roman script. Native-speaker review is tracked for the Language Audit agent.
+ * The twelve languages are English, Hindi, Bengali, Gujarati, Marathi, Tamil, Telugu, Kannada, Malayalam, Punjabi, Odia and Assamese.
  */
 import raw from "./messages.json";
 
 export const LANGUAGES = [
   { code: "en", label: "English" },
-  { code: "hinglish", label: "Hinglish" },
   { code: "hi", label: "हिन्दी" },
   { code: "bn", label: "বাংলা" },
+  { code: "gu", label: "ગુજરાતી" },
   { code: "mr", label: "मराठी" },
   { code: "ta", label: "தமிழ்" },
   { code: "te", label: "తెలుగు" },
-  { code: "gu", label: "ગુજરાતી" },
   { code: "kn", label: "ಕನ್ನಡ" },
   { code: "ml", label: "മലയാളം" },
   { code: "pa", label: "ਪੰਜਾਬੀ" },
   { code: "or", label: "ଓଡ଼ିଆ" },
+  { code: "as", label: "অসমীয়া" },
 ] as const;
 
 export type LangCode = (typeof LANGUAGES)[number]["code"];

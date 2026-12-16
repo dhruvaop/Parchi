@@ -17,6 +17,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -65,12 +66,18 @@ public class ParchiController {
         return service.detail(me, id);
     }
 
-    @PostMapping("/parse")
+    @PostMapping({"/parse", "/parse-shorthand"})
     public ParseParchiResponse parse(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody ParseParchiRequest body) {
         return parse.parse(me.shopId(), body.rawText());
     }
 
+    @PostMapping("/{id}/cancel")
+    public ParchiDetail cancel(@AuthenticationPrincipal AuthUser me, @PathVariable long id, HttpServletRequest req) {
+        return service.cancel(me, id, req.getRemoteAddr());
+    }
+
     @PutMapping("/{id}/reconcile")
+    @PatchMapping("/{id}/reconcile")
     public ParchiDetail reconcile(@AuthenticationPrincipal AuthUser me, @PathVariable long id, @Valid @RequestBody ReconcileRequest body,
                                   HttpServletRequest req) {
         return service.reconcile(me, id, body, req.getRemoteAddr());

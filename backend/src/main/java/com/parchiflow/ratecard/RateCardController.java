@@ -11,6 +11,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -45,9 +46,15 @@ public class RateCardController {
     }
 
     @PutMapping("/{id}")
+    @PatchMapping("/{id}")
     public RateCardItemDto update(@AuthenticationPrincipal AuthUser me, @PathVariable long id,
                                   @Valid @RequestBody RateCardItemRequest body, HttpServletRequest req) {
         return service.update(me, id, body, req.getRemoteAddr());
+    }
+
+    @GetMapping("/{id}/history")
+    public List<RateCardDtos.RateHistoryEntry> history(@AuthenticationPrincipal AuthUser me, @PathVariable long id) {
+        return service.history(me, id);
     }
 
     @DeleteMapping("/{id}")

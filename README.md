@@ -1,6 +1,6 @@
 # ParchiFlow
 
-Fast digital parchi for kirana shops: a daily rate card, a customer slip in twelve Indian languages, weigh-in reconciliation, an udhaar ledger, and a one-tap WhatsApp share.
+Fast digital parchi for kirana shops: a daily rate card, a customer slip in twelve Indian languages, weigh-in reconciliation, and a finalised itemised slip. Payment happens outside the app.
 
 [![CI](https://github.com/dhruvaop/Parchi/actions/workflows/ci.yml/badge.svg)](https://github.com/dhruvaop/Parchi/actions/workflows/ci.yml)
 [![Deploy](https://github.com/dhruvaop/Parchi/actions/workflows/deploy.yml/badge.svg)](https://github.com/dhruvaop/Parchi/actions/workflows/deploy.yml)
@@ -9,20 +9,21 @@ Fast digital parchi for kirana shops: a daily rate card, a customer slip in twel
 
 ## What it is
 
-A parchi is the slip a kirana counter writes for loose goods. ParchiFlow is that slip as a small web app. The shopkeeper keeps today's rates. A customer opens `/p/<shopSlug>` and builds an estimate with no account, by picking items or by typing shorthand. The counter weighs the goods, reconciles the estimate to the scale, and opens the final slip in WhatsApp. Credit stays in a simple udhaar ledger on the same shop.
+A parchi is the slip a kirana counter writes for loose goods. ParchiFlow is that slip as a small web app. The shopkeeper keeps today's rates. A customer opens `/p/<shopSlug>` with no account, or signs in and later opens `/my`. The counter weighs the goods and finalises the slip. The customer pays the shop in cash or on the shop's UPI, which can be shown on the slip. ParchiFlow does not record that payment.
 
-The language list is English, Hinglish, Hindi, Bengali, Marathi, Tamil, Telugu, Gujarati, Kannada, Malayalam, Punjabi, and Odia. Parsing is a deterministic dictionary, not a model call.
+The twelve UI languages are English, Hindi, Bengali, Gujarati, Marathi, Tamil, Telugu, Kannada, Malayalam, Punjabi, Odia, and Assamese. Parsing is a deterministic dictionary, not a model call.
 
 ## Features
 
-- Shopkeeper registration and login (Indian mobile or email), one shop, public slug.
-- Rate card for `KG`, `G`, `L`, `ML`, `PCS`, and `PKT`, with soft delete and a rate history.
-- Public customer parchi. The guest token is returned once and stored only as a SHA-256 hash.
-- Shorthand parser for the twelve languages (98 corpus cases in the backend tests).
-- Parchi queue, walk-in bill, and weigh-in reconciliation. A stale version or an edit after finalizing returns 409.
-- `wa.me` share. The server builds the URL (UTF-8 text, digits-only phone). The client uses that URL when it decodes back to the same text.
-- Udhaar ledger: append-only rows, a server-computed balance, settlement, and a limit check.
-- The same twelve languages in the UI. The access token is kept in memory; a reload signs the user out.
+- Shopkeeper registration and login. Access token stays in memory for 900 seconds. Refresh token is an HttpOnly Secure cookie on `/api/auth`, rotated on every refresh, revoked on logout.
+- Customer accounts (phone and password, role `CUSTOMER`) and a My parchis page. Guest submit and guest-token tracking still work with no account.
+- Rate card for `KG`, `G`, `L`, `ML`, `PCS`, and `PKT`, with soft delete and append-only rate history.
+- Public customer parchi at `/p/<shopSlug>`. Optional display-only shop UPI id. Arranged shop page at `/s/<shopSlug>`.
+- Shorthand parser (deterministic, no model). Lifecycle ends at `FINALIZED`. Cancel is allowed before that. A stale version or an edit after finalizing returns 409. Soft delete is refused after finalizing.
+- Daily summary at `GET /api/insights?windowDays=7`.
+- Product photos come from a static Wikimedia map in the frontend. They are not stored in the database.
+
+`payment_status`, `payment_mode`, and `udhaar_records` remain in the database so existing rows are not destroyed. The API and UI do not use them.
 
 ## Architecture
 
@@ -78,7 +79,6 @@ Names only. Values stay in `.env`, which is gitignored. The committed examples a
 | `JWT_SECRET` | Backend. Required outside tests. |
 | `ALLOWED_ORIGIN` | Backend. One exact origin. Local default is the Vite origin. |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | Backend. Unset or the H2 URL in `.env.example` for local development. |
-| `AI_ENABLED` | Backend. Leave false. |
 | `SWAGGER_ENABLED` | Backend. Off unless `SPRING_PROFILES_ACTIVE` is `local` or `dev`. |
 | `AUTH_RATE_LIMIT_PER_MINUTE` | Backend. |
 | `PUBLIC_PARCHI_PER_IP_PER_MINUTE`, `PUBLIC_PARCHI_PER_SHOP_PER_MINUTE` | Backend. |
@@ -128,7 +128,7 @@ Frontend CI is the production build, not a separate test runner:
 cd frontend && npm ci && npm run build
 ```
 
-`mvn test` includes the 98-case multilingual parser corpus, auth, rate card, public parchi, reconciliation, udhaar, CORS, JWT, rate limits, and the 16 KB body cap.
+`mvn test` includes the multilingual parser corpus, auth and refresh-cookie rotation, rate card, public parchi, reconciliation, insights, customer IDOR checks, CORS, JWT, rate limits, and the 16 KB body cap.
 
 ## CI/CD
 
@@ -154,7 +154,7 @@ UI strings: `frontend/src/i18n/messages.json` (one object per language, same key
 
 ## Roadmap
 
-The deployed app is the Stage 4 MVP above. Deliberately out of this cut: model-based parsing (`AI_ENABLED` stays false), refresh tokens, more than one shop per owner, and rate-limit state shared across instances. Before the SPA content-security policy is enforced, `connect-src` has to name the exact API origin.
+Deliberately out of this cut: payment collection, udhaar, WhatsApp sending, email notifications, and model-based parsing. The SPA image policy allows `https://upload.wikimedia.org` only. Before `connect-src` is enforced it has to name the exact API origin.
 
 ## Creator
 

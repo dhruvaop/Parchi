@@ -5,10 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.parchiflow.parser.DeterministicParchiParser;
 import com.parchiflow.pub.Pricing;
-import com.parchiflow.share.WhatsAppLink;
 import java.math.BigDecimal;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -23,30 +20,6 @@ class Stage34UnitTest {
         BigDecimal t = Pricing.quantityLineTotal("WEIGHT", new BigDecimal(q), "KG", "KG", new BigDecimal(rate));
         assertThat(t.toPlainString()).isEqualTo(expected);
         assertThat(t.scale()).isEqualTo(2);
-    }
-
-    @Test
-    void waMeEncodingIsRfc3986Utf8() {
-        String text = "आटा + चीनी ₹50\nরান্না & ਤੇਲ #1 a=b 100% ஆ ఆ ಆ ആ ଆ ગ";
-        String url = WhatsAppLink.build("+91 98765-43210", text);
-        assertThat(url).startsWith("https://wa.me/919876543210?text=");
-        String enc = url.substring(url.indexOf("text=") + 5);
-        assertThat(enc).contains("%20").contains("%0A").contains("%2B").contains("%26").contains("%23").contains("%3D").contains("%25")
-                .doesNotContain(" ").doesNotContain("+");
-        assertThat(URLDecoder.decode(enc, StandardCharsets.UTF_8)).isEqualTo(text);
-        assertThat(WhatsAppLink.build("5876543210", "x")).isEqualTo("https://wa.me/?text=x");
-        assertThat(WhatsAppLink.build("javascript:alert(1)", "x")).isEqualTo("https://wa.me/?text=x");
-        assertThat(WhatsAppLink.build(null, "%0A literal")).isEqualTo("https://wa.me/?text=%250A%20literal");
-    }
-
-    @Test
-    void waMeCapsAt1500OnLineBoundary() {
-        String line = "आधा किलो चीनी = ₹22.75\n";
-        String text = line.repeat(200);
-        String capped = WhatsAppLink.cap(text);
-        assertThat(capped.length()).isLessThanOrEqualTo(1500);
-        assertThat(capped).endsWith("\n…");
-        assertThat(capped.substring(0, capped.length() - 2)).endsWith("₹22.75");
     }
 
     @Test

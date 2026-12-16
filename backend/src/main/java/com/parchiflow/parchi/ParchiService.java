@@ -8,7 +8,6 @@ import com.parchiflow.parchi.ParchiDtos.ReconcileLine;
 import com.parchiflow.parchi.ParchiDtos.ReconcileRequest;
 import com.parchiflow.pub.Pricing;
 import com.parchiflow.security.AuthUser;
-import com.parchiflow.share.WhatsAppLink;
 import com.parchiflow.web.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -29,7 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ParchiService {
     static final BigDecimal MAX_MONEY = new BigDecimal("99999999.99");
-    static final Set<String> STATUSES = Set.of("DRAFT", "ESTIMATED", "WEIGHING", "FINALIZED", "SETTLED", "CANCELLED");
+    /** Filterable Phase 1 statuses. SETTLED is not a Phase 1 status; legacy rows stay locked via FINAL. */
+    static final Set<String> STATUSES = Set.of("DRAFT", "ESTIMATED", "WEIGHING", "FINALIZED", "CANCELLED");
     static final Set<String> FINAL = Set.of("FINALIZED", "SETTLED", "CANCELLED");
     static final Set<String> LINE_STATUSES = Set.of("FULFILLED", "WEIGHED", "PARTIAL", "OUT_OF_STOCK", "SUBSTITUTED");
 
@@ -44,7 +44,7 @@ public class ParchiService {
     public List<ParchiSummary> list(AuthUser me, String status, int page, int size) {
         int sz = Math.max(1, Math.min(size, 100));
         int off = Math.max(0, Math.min(page, 10_000)) * sz;
-        String base = "SELECT o.id, o.customer_name, o.customer_phone, o.origin, o.status, o.payment_status, o.payment_mode, o.estimated_subtotal, "
+        String base = "SELECT o.id, o.customer_name, o.customer_phone, o.origin, o.status, o.estimated_subtotal, "
                 + "o.final_payable, o.version, o.created_at, o.finalized_at, (SELECT COUNT(*) FROM parchi_lines l WHERE l.parchi_order_id = o.id) AS n "
                 + "FROM parchi_orders o WHERE o.shop_id = ? AND o.deleted_at IS NULL";
         List<Object> args = new ArrayList<>(List.of(me.shopId()));
@@ -56,20 +56,22 @@ public class ParchiService {
         }
         base += " ORDER BY o.created_at DESC, o.id DESC LIMIT " + sz + " OFFSET " + off;
         return jdbc.query(base, (rs, i) -> new ParchiSummary(rs.getLong("id"), rs.getString("customer_name"), rs.getString("customer_phone"),
-                rs.getString("origin"), rs.getString("status"), rs.getString("payment_status"), rs.getString("payment_mode"),
+                rs.getString("origin"), rs.getString("status"),
                 rs.getBigDecimal("estimated_subtotal"), rs.getBigDecimal("final_payable"), rs.getInt("n"), rs.getLong("version"),
                 rs.getObject("created_at", OffsetDateTime.class), rs.getObject("finalized_at", OffsetDateTime.class)), args.toArray());
     }
 
-    private record Order(long id, String shopName, String customerName, String phone, String origin, String status, String paymentStatus,
-                         String paymentMode, String raw, BigDecimal est, BigDecimal act, BigDecimal roundOff, BigDecimal fin, long version,
+    private record Order(long id, String shopName, String upiId, String customerName, String phone, String origin, String status,
+                         String raw, BigDecimal est, BigDecimal act, BigDecimal roundOff, BigDecimal fin, long version,
                          OffsetDateTime createdAt, OffsetDateTime finalizedAt, String roundMode, BigDecimal variancePct) {}
 
     private Order order(long shopId, long id) {
-        List<Order> rows = jdbc.query("SELECT o.*, s.shop_name, s.round_off_mode, s.variance_threshold_pct FROM parchi_orders o "
+        List<Order> rows = jdbc.query("SELECT o.id, o.customer_name, o.customer_phone, o.origin, o.status, o.raw_parchi_text, "
+                        + "o.estimated_subtotal, o.actual_subtotal, o.round_off, o.final_payable, o.version, o.created_at, o.finalized_at, "
+                        + "s.shop_name, s.upi_id, s.round_off_mode, s.variance_threshold_pct FROM parchi_orders o "
                         + "JOIN shops s ON s.id = o.shop_id WHERE o.id = ? AND o.shop_id = ? AND o.deleted_at IS NULL",
-                (rs, i) -> new Order(rs.getLong("id"), rs.getString("shop_name"), rs.getString("customer_name"), rs.getString("customer_phone"),
-                        rs.getString("origin"), rs.getString("status"), rs.getString("payment_status"), rs.getString("payment_mode"),
+                (rs, i) -> new Order(rs.getLong("id"), rs.getString("shop_name"), rs.getString("upi_id"), rs.getString("customer_name"), rs.getString("customer_phone"),
+                        rs.getString("origin"), rs.getString("status"),
                         rs.getString("raw_parchi_text"), rs.getBigDecimal("estimated_subtotal"), rs.getBigDecimal("actual_subtotal"),
                         rs.getBigDecimal("round_off"), rs.getBigDecimal("final_payable"), rs.getLong("version"),
                         rs.getObject("created_at", OffsetDateTime.class), rs.getObject("finalized_at", OffsetDateTime.class),
@@ -95,11 +97,8 @@ public class ParchiService {
 
     private ParchiDetail detail(Order o, List<String> warnings) {
         List<ParchiLineDto> ls = lines(o.id());
-        Integer udhaar = jdbc.queryForObject("SELECT COUNT(*) FROM udhaar_records WHERE parchi_order_id = ? AND entry_type = 'DEBIT'", Integer.class, o.id());
-        String text = ShareText.forParchi(o.shopName(), o.id(), o.customerName(), o.status(), ls, o.est(), o.act(), o.roundOff(), o.fin());
-        return new ParchiDetail(o.id(), o.shopName(), o.customerName(), o.phone(), o.origin(), o.status(), o.paymentStatus(), o.paymentMode(),
-                o.raw(), o.est(), o.act(), o.roundOff(), o.fin(), o.version(), o.createdAt(), o.finalizedAt(), ls,
-                udhaar != null && udhaar > 0, warnings, text, WhatsAppLink.build(o.phone(), text));
+        return new ParchiDetail(o.id(), o.shopName(), o.upiId(), o.customerName(), o.phone(), o.origin(), o.status(),
+                o.raw(), o.est(), o.act(), o.roundOff(), o.fin(), o.version(), o.createdAt(), o.finalizedAt(), ls, warnings);
     }
 
     /**
@@ -109,14 +108,37 @@ public class ParchiService {
      */
     @Transactional
     public void delete(AuthUser me, long id, String ip) {
-        int n = jdbc.update("UPDATE parchi_orders SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND shop_id = ? AND deleted_at IS NULL",
+        List<String> status = jdbc.queryForList(
+                "SELECT status FROM parchi_orders WHERE id = ? AND shop_id = ? AND deleted_at IS NULL", String.class, id, me.shopId());
+        if (status.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "Parchi not found");
+        if (FINAL.contains(status.get(0))) {
+            throw new ApiException(HttpStatus.CONFLICT, "Parchi is " + status.get(0).toLowerCase(Locale.ROOT) + " and cannot be deleted");
+        }
+        int n = jdbc.update("UPDATE parchi_orders SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND shop_id = ? AND deleted_at IS NULL "
+                        + "AND status NOT IN ('FINALIZED', 'CANCELLED', 'SETTLED')",
                 id, me.shopId());
         if (n != 1) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Parchi not found");
+            throw new ApiException(HttpStatus.CONFLICT, "Parchi was modified concurrently; reload and retry");
         }
         Integer udhaar = jdbc.queryForObject("SELECT COUNT(*) FROM udhaar_records WHERE parchi_order_id = ?", Integer.class, id);
         audit.log(AuditService.PARCHI_DELETED, me.userId(), me.shopId(), ip,
                 Map.of("parchiId", id, "udhaarKept", udhaar != null && udhaar > 0));
+    }
+
+    /** Pre-final slips only. The status change is in the UPDATE predicate, so a finalized row cannot be cancelled. */
+    @Transactional
+    public ParchiDetail cancel(AuthUser me, long id, String ip) {
+        int n = jdbc.update("UPDATE parchi_orders SET status = 'CANCELLED', version = version + 1 "
+                        + "WHERE id = ? AND shop_id = ? AND deleted_at IS NULL AND status IN ('DRAFT', 'ESTIMATED', 'WEIGHING')",
+                id, me.shopId());
+        if (n != 1) {
+            List<String> status = jdbc.queryForList(
+                    "SELECT status FROM parchi_orders WHERE id = ? AND shop_id = ? AND deleted_at IS NULL", String.class, id, me.shopId());
+            if (status.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "Parchi not found");
+            throw new ApiException(HttpStatus.CONFLICT, "Parchi is " + status.get(0).toLowerCase(Locale.ROOT) + " and cannot be cancelled");
+        }
+        audit.log(AuditService.PARCHI_CANCELLED, me.userId(), me.shopId(), ip, Map.of("parchiId", id, "status", "CANCELLED"));
+        return detail(order(me.shopId(), id), List.of());
     }
 
     // ------------------------------------------------------------------ reconcile
@@ -131,11 +153,6 @@ public class ParchiService {
         if (r.action() != null && !Set.of("FINALIZE", "SAVE_WEIGHING").contains(r.action().toUpperCase(Locale.ROOT))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "action: must be SAVE_WEIGHING or FINALIZE");
         }
-        String paymentMode = r.paymentMode() == null || r.paymentMode().isBlank() ? null : r.paymentMode().trim().toUpperCase(Locale.ROOT);
-        if (paymentMode != null && !Set.of("CASH", "UPI").contains(paymentMode)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "paymentMode: must be CASH or UPI (use /api/udhaar for credit)");
-        }
-        if (paymentMode != null && !finalize) throw new ApiException(HttpStatus.BAD_REQUEST, "paymentMode: only allowed when finalizing");
 
         // Claim the optimistic lock FIRST; everything below rolls back with it.
         int claimed = jdbc.update("UPDATE parchi_orders SET version = version + 1 WHERE id = ? AND shop_id = ? AND version = ? "
@@ -182,12 +199,11 @@ public class ParchiService {
         if (fin.compareTo(MAX_MONEY) > 0 || actual.compareTo(MAX_MONEY) > 0) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Total exceeds the maximum amount");
         }
-        String status = finalize ? (paymentMode != null ? "SETTLED" : "FINALIZED") : "WEIGHING";
-        String payStatus = paymentMode != null ? "PAID" : o.paymentStatus();
-        int saved = jdbc.update("UPDATE parchi_orders SET actual_subtotal = ?, round_off = ?, final_payable = ?, status = ?, payment_status = ?, "
-                        + "payment_mode = COALESCE(?, payment_mode), finalized_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE finalized_at END "
+        String status = finalize ? "FINALIZED" : "WEIGHING";
+        int saved = jdbc.update("UPDATE parchi_orders SET actual_subtotal = ?, round_off = ?, final_payable = ?, status = ?, "
+                        + "finalized_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE finalized_at END "
                         + "WHERE id = ? AND shop_id = ? AND deleted_at IS NULL",
-                actual, roundOff, fin, status, payStatus, paymentMode, finalize, id, me.shopId());
+                actual, roundOff, fin, status, finalize, id, me.shopId());
         if (saved != 1) {
             throw new ApiException(HttpStatus.CONFLICT, "Parchi was modified concurrently; reload and retry");
         }
@@ -248,7 +264,7 @@ public class ParchiService {
             }
             if (actualUnit == null) actualUnit = l.requestedUnit();
             if (actualQty.signum() <= 0) throw new ApiException(HttpStatus.BAD_REQUEST, "lines.actualQty: must be > 0 (use OUT_OF_STOCK)");
-            if (snapshot == null) {
+            if (snapshot == null || snapshot.signum() <= 0) {
                 throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "No rate for '" + label + "': enter overrideUnitRate or mark OUT_OF_STOCK");
             }
             total = price(actualQty, actualUnit, rateUnit == null ? l.requestedUnit() : rateUnit, snapshot);

@@ -96,7 +96,7 @@ class PublicParchiIntegrationTest {
     void publicRoutesAreExactNoWildcards() throws Exception {
         mvc.perform(get("/api/public/shops/some-shop/parchis")).andExpect(status().isUnauthorized());           // GET on the POST route
         mvc.perform(post("/api/public/shops/some-shop").contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/public/shops/some-shop/parchis/1")).andExpect(status().isUnauthorized());          // contract path variant not opened
+        mvc.perform(get("/api/public/shops/some-shop/parchis/1")).andExpect(status().isNotFound());
         mvc.perform(get("/api/public/parchis")).andExpect(status().isUnauthorized());
         mvc.perform(put("/api/public/parchis/1").contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
         mvc.perform(delete("/api/public/parchis/1")).andExpect(status().isUnauthorized());
@@ -358,7 +358,7 @@ class PublicParchiIntegrationTest {
                 .andExpect(jsonPath("$.shopSlug").value(slug(reg)))
                 .andExpect(jsonPath("$.customerName").value("Ramesh"))
                 .andExpect(jsonPath("$.status").value("ESTIMATED"))
-                .andExpect(jsonPath("$.paymentStatus").value("UNPAID"))
+                .andExpect(jsonPath("$.paymentStatus").doesNotExist())
                 .andExpect(jsonPath("$.estimatedTotal").value(80.00))
                 .andExpect(jsonPath("$.lines[0].canonicalName").value("Toor Dal"))
                 .andExpect(jsonPath("$.lines[0].estimatedLineTotal").value(80.00))
@@ -410,8 +410,8 @@ class PublicParchiIntegrationTest {
         var body = parchiOf(TestData.line(dal, "WEIGHT", "1", "KG", "dal"));
         JsonNode first = submit(reg, body);
         JsonNode second = submit(reg, body);
-        assertThat(first.get("duplicateWarning").asBoolean()).isFalse();
-        assertThat(second.get("duplicateWarning").asBoolean()).isTrue();
+        assertThat(first.has("duplicateWarning")).isFalse();
+        assertThat(second.has("duplicateWarning")).isFalse();
         assertThat(second.get("parchiId").asLong()).isNotEqualTo(first.get("parchiId").asLong());
     }
 

@@ -17,12 +17,14 @@ import org.springframework.stereotype.Service;
 
 /**
  * HS256-only JWT helper. Rejects: unsigned (alg=none), other algorithms (HS384/HS512/RS*), wrong key, expired,
- * missing `exp`, non-numeric `sub`, and any `role` outside the allowlist (v1: SHOPKEEPER only).
+ * missing `exp`, non-numeric `sub`, a role outside SHOPKEEPER/CUSTOMER, or an audience that does not match that role.
  */
 @Service
 public class JwtService {
 
-    public static final Set<String> ALLOWED_ROLES = Set.of("SHOPKEEPER");
+    public static final String AUD_SHOPKEEPER = "parchiflow-shopkeeper";
+    public static final String AUD_CUSTOMER = "parchiflow-customer";
+    public static final Set<String> ALLOWED_ROLES = Set.of("SHOPKEEPER", "CUSTOMER");
     private static final Pattern NUMERIC_SUB = Pattern.compile("^[1-9][0-9]{0,17}$");
 
     private final SecretKey key;
@@ -38,14 +40,20 @@ public class JwtService {
     }
 
     public String issue(long userId, String role) {
+        if (!ALLOWED_ROLES.contains(role)) throw new IllegalArgumentException("role");
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(Long.toString(userId))
                 .claim("role", role)
+                .audience().add(audienceFor(role)).and()
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(ttl)))
                 .signWith(key, Jwts.SIG.HS256)
                 .compact();
+    }
+
+    public static String audienceFor(String role) {
+        return "CUSTOMER".equals(role) ? AUD_CUSTOMER : AUD_SHOPKEEPER;
     }
 
     /** Verifies signature, HS256, and mandatory `exp`. @throws JwtException on any failure */
@@ -66,6 +74,10 @@ public class JwtService {
         Object role = claims.get("role");
         if (!(role instanceof String r) || !ALLOWED_ROLES.contains(r)) {
             throw new JwtException("Missing or unknown role");
+        }
+        java.util.Set<String> aud = claims.getAudience();
+        if (aud == null || aud.size() != 1 || !aud.contains(audienceFor(r))) {
+            throw new JwtException("Missing or mismatched audience");
         }
         String sub = claims.getSubject();
         if (sub == null || !NUMERIC_SUB.matcher(sub).matches()) {

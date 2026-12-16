@@ -42,8 +42,6 @@ app:
     access-ttl-minutes: 15
   cors:
     allowed-origin: ${ALLOWED_ORIGIN:http://localhost:5173}
-  ai:
-    enabled: ${AI_ENABLED:false}
   swagger:
     enabled: ${SWAGGER_ENABLED:false}   # only honoured with profile local/dev (see StartupConfigValidator)
   rate-limit:

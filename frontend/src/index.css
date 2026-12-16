@@ -119,6 +119,10 @@
   line-height: 1.35;
   color: var(--primary);
 }
+[lang="or"] {
+  font-family: "Noto Sans Oriya", "Noto Sans Odia", sans-serif;
+  font-synthesis: none;
+}
 
 .hero-wash {
   background:
@@ -193,6 +197,10 @@
 @keyframes rise {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
+}
+@media print {
+  header, footer, .no-print, button, nav { display: none !important; }
+  .receipt { box-shadow: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .rise { animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }

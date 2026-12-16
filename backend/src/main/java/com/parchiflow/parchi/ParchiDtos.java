@@ -17,8 +17,8 @@ import java.util.List;
 public final class ParchiDtos {
     private ParchiDtos() {}
 
-    public record ParchiSummary(long id, String customerName, String customerPhone, String origin, String status, String paymentStatus,
-                                String paymentMode, BigDecimal estimatedSubtotal, BigDecimal finalPayable, int lineCount, long version,
+    public record ParchiSummary(long id, String customerName, String customerPhone, String origin, String status,
+                                BigDecimal estimatedSubtotal, BigDecimal finalPayable, int lineCount, long version,
                                 OffsetDateTime createdAt, OffsetDateTime finalizedAt) {}
 
     public record ParchiLineDto(long id, Long rateCardItemId, String canonicalName, String rawLineText, String requestedType,
@@ -26,11 +26,11 @@ public final class ParchiDtos {
                                 BigDecimal unitRateSnapshot, String rateUnit, BigDecimal estimatedLineTotal, BigDecimal actualLineTotal,
                                 String lineStatus, Long substitutedItemId, String substitutionNote) {}
 
-    public record ParchiDetail(long id, String shopName, String customerName, String customerPhone, String origin, String status,
-                               String paymentStatus, String paymentMode, String rawParchiText, BigDecimal estimatedSubtotal,
+    public record ParchiDetail(long id, String shopName, String upiId, String customerName, String customerPhone, String origin, String status,
+                               String rawParchiText, BigDecimal estimatedSubtotal,
                                BigDecimal actualSubtotal, BigDecimal roundOff, BigDecimal finalPayable, long version,
                                OffsetDateTime createdAt, OffsetDateTime finalizedAt, List<ParchiLineDto> lines,
-                               boolean udhaarRecorded, List<String> warnings, String shareText, String whatsappShareUrl) {}
+                               List<String> warnings) {}
 
     public record ReconcileLine(
             @NotNull @Min(1) Long lineId,
@@ -41,11 +41,10 @@ public final class ParchiDtos {
             @Size(max = 255) @Pattern(regexp = AuthDtos.NO_CTRL, message = "must not contain control characters") String substitutionNote,
             @DecimalMin("0.01") @DecimalMax("99999.99") @Digits(integer = 5, fraction = 2) BigDecimal overrideUnitRate) {}
 
-    /** version is mandatory (optimistic lock). finalize=true or action=FINALIZE finalizes; paymentMode CASH/UPI settles. */
+    /** version is mandatory (optimistic lock). finalize=true or action=FINALIZE locks the parchi at FINALIZED. */
     public record ReconcileRequest(
             @NotNull @Min(0) Long version,
             @com.fasterxml.jackson.annotation.JsonProperty("finalize") Boolean finalizeNow,
             @Size(max = 16) String action,
-            @Size(max = 8) String paymentMode,
             @Size(max = 50) List<@Valid @NotNull ReconcileLine> lines) {}
 }

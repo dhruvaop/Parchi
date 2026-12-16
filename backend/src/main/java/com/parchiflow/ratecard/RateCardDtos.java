@@ -37,4 +37,6 @@ public final class RateCardDtos {
             boolean inStock,
             boolean active,
             OffsetDateTime updatedAt) {}
+
+    public record RateHistoryEntry(BigDecimal oldRate, BigDecimal newRate, OffsetDateTime changedAt, String reason) {}
 }

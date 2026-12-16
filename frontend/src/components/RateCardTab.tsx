@@ -3,6 +3,7 @@ import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
 import { Field } from "@/components/Field";
 import { useUnitLabel } from "@/components/UnitText";
+import { GroceryThumb, ImageCredit } from "@/components/GroceryThumb";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
@@ -113,13 +114,16 @@ export function RateCardTab() {
               {visible.map((i) => (
                 <li key={i.id} className={`rounded-2xl border bg-white p-4 ${i.active ? "" : "opacity-70"}`}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
+                    <div className="flex min-w-0 gap-3">
+                      <GroceryThumb name={i.canonicalName} aliases={i.aliases} />
+                      <div className="min-w-0">
                       <p className={`truncate font-semibold ${i.active ? "" : "text-mute-fg line-through"}`}>{i.canonicalName}</p>
                       <p className="text-sm text-muted-foreground">
                         <span className="font-semibold tabular-nums text-foreground">{formatRupees(i.ratePerBaseUnit)}</span>
                         {" / "}{unitLabel(i.baseUnit)} · {i.isLoose ? t.rateLoose : t.ratePacked}
                       </p>
                       {i.aliases.length > 0 && <p className="truncate text-xs text-muted-foreground">{i.aliases.join(", ")}</p>}
+                      </div>
                     </div>
                     <Badge variant={i.inStock ? "ok" : "stop"}>{i.inStock ? t.rateInStock : t.statusOutOfStock}</Badge>
                   </div>
@@ -154,6 +158,7 @@ export function RateCardTab() {
               ))}
             </ul>
           )}
+          {visible.length > 0 && <div className="mt-3"><ImageCredit items={visible.map((i) => ({ name: i.canonicalName, aliases: i.aliases }))} /></div>}
         </div>
       </section>
 

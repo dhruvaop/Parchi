@@ -21,8 +21,8 @@ public final class PublicDtos {
     public record PublicItem(long id, String canonicalName, List<String> aliases, String baseUnit, BigDecimal ratePerBaseUnit,
                              @JsonProperty("isLoose") boolean isLoose, boolean inStock) {}
 
-    /** Deliberately excludes internal ids, owner, udhaar limits and variance thresholds. */
-    public record PublicShop(String shopSlug, String shopName, String whatsappNumber, String address, String roundOffMode,
+    /** Deliberately excludes internal ids, owner, and variance thresholds. upiId is display-only. */
+    public record PublicShop(String shopSlug, String shopName, String whatsappNumber, String address, String upiId, String roundOffMode,
                              String defaultLanguage, List<PublicItem> items) {}
 
     public record GuestLineRequest(
@@ -40,14 +40,14 @@ public final class PublicDtos {
 
     public record GuestLine(long id, Long rateCardItemId, String canonicalName, String rawLineText, String requestedType,
                             BigDecimal requestedQty, String requestedUnit, BigDecimal unitRateSnapshot,
-                            BigDecimal estimatedLineTotal, String lineStatus) {}
+                            BigDecimal estimatedLineTotal, String lineStatus, BigDecimal actualQty, BigDecimal actualLineTotal) {}
 
     public record GuestParchiCreated(long parchiId, long id, String guestToken, String status, BigDecimal estimatedTotal,
-                                     BigDecimal estimatedSubtotal, boolean duplicateWarning, List<String> warnings,
+                                     BigDecimal estimatedSubtotal, List<String> warnings,
                                      List<GuestLine> lines, OffsetDateTime createdAt) {}
 
-    /** Read-only guest view. Never contains the token or the customer's phone. */
-    public record GuestParchiView(long parchiId, String shopName, String shopSlug, String customerName, String status,
-                                  String paymentStatus, BigDecimal estimatedTotal, BigDecimal finalPayable,
+    /** Read-only guest view. Never contains the token, the customer's phone, or a payment status. */
+    public record GuestParchiView(long parchiId, String shopName, String shopSlug, String upiId, String customerName, String status,
+                                  BigDecimal estimatedTotal, BigDecimal finalPayable,
                                   List<GuestLine> lines, OffsetDateTime createdAt) {}
 }

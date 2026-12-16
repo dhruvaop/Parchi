@@ -4,7 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** Typed view of the `app.*` settings. Secrets are never logged or serialized. */
 @ConfigurationProperties(prefix = "app")
-public record AppProperties(Jwt jwt, Cors cors, Ai ai, Swagger swagger, RateLimit rateLimit) {
+public record AppProperties(Jwt jwt, Cors cors, Swagger swagger, RateLimit rateLimit) {
 
     public record Jwt(String secret, int accessTtlMinutes) {
         @Override
@@ -14,8 +14,6 @@ public record AppProperties(Jwt jwt, Cors cors, Ai ai, Swagger swagger, RateLimi
     }
 
     public record Cors(String allowedOrigin) {}
-
-    public record Ai(boolean enabled) {}
 
     public record Swagger(boolean enabled) {}
 

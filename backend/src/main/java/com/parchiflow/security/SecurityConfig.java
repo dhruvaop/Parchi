@@ -26,9 +26,9 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Stage 0 security baseline (Bearer-only MVP, D3):
- * stateless, no cookies/sessions => CSRF protection not applicable to Bearer APIs (disabled deliberately),
- * exact-origin CORS, strict response headers, default-deny.
+ * Bearer access tokens stay in memory. The refresh cookie is limited to /api/auth and is checked, on refresh and
+ * logout, by {@link CsrfOriginFilter} against the single ALLOWED_ORIGIN. Spring's form CSRF is off because these
+ * routes are JSON, not browser form posts.
  */
 @Configuration
 @EnableWebSecurity
@@ -40,7 +40,7 @@ public class SecurityConfig {
     SecurityFilterChain filterChain(HttpSecurity http, JwtService jwtService, AuthUserResolver resolver,
                                     RateLimiter rateLimiter, AppProperties props) throws Exception {
         http
-            .csrf(AbstractHttpConfigurer::disable) // stateless Bearer API; no cookie auth (see Stage 1 for refresh-cookie decision)
+            .csrf(AbstractHttpConfigurer::disable) // cookie routes use CsrfOriginFilter; other routes are Bearer-only
             .cors(Customizer.withDefaults())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .httpBasic(AbstractHttpConfigurer::disable)
@@ -57,15 +57,17 @@ public class SecurityConfig {
                 a.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
                 // Exact endpoints only (no /api/public/** wildcard). Path variables match a single segment.
                 a.requestMatchers(HttpMethod.GET, "/api/public/health").permitAll();
-                a.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll();
-                a.requestMatchers(HttpMethod.GET, "/api/public/shops/{slug}").permitAll();
+                a.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
+                        "/api/auth/customer/register", "/api/auth/customer/login").permitAll();
+                a.requestMatchers(HttpMethod.GET, "/api/public/shops/{slug}", "/api/public/shops/{slug}/catalog", "/api/public/shops/{slug}/page").permitAll();
                 a.requestMatchers(HttpMethod.POST, "/api/public/shops/{slug}/parchis").permitAll();
                 a.requestMatchers(HttpMethod.POST, "/api/public/shops/{slug}/parchis/parse").permitAll();
-                a.requestMatchers(HttpMethod.GET, "/api/public/parchis/{id}").permitAll();
+                a.requestMatchers(HttpMethod.GET, "/api/public/parchis/{id}", "/api/public/shops/{slug}/parchis/{id}").permitAll();
                 if (props.swagger() != null && props.swagger().enabled()) {
                     a.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                 }
-                a.requestMatchers("/api/shop/**", "/api/rate-card/**", "/api/parchis/**", "/api/udhaar/**").hasRole("SHOPKEEPER");
+                a.requestMatchers("/api/customer/**").hasRole("CUSTOMER");
+                a.requestMatchers("/api/shop/**", "/api/rate-card/**", "/api/parchis/**", "/api/insights/**").hasRole("SHOPKEEPER");
                 a.requestMatchers("/api/**").authenticated();
                 a.anyRequest().denyAll();
             })
@@ -73,7 +75,8 @@ public class SecurityConfig {
                 .authenticationEntryPoint((req, res, ex) -> writeError(req, res, HttpStatus.UNAUTHORIZED, "Authentication required"))
                 .accessDeniedHandler((req, res, ex) -> writeError(req, res, HttpStatus.FORBIDDEN, "Access denied")))
             .addFilterBefore(new JwtAuthFilter(jwtService, resolver), UsernamePasswordAuthenticationFilter.class)
-            .addFilterBefore(new RateLimitFilter(rateLimiter, props), JwtAuthFilter.class)
+            .addFilterBefore(new CsrfOriginFilter(props), JwtAuthFilter.class)
+            .addFilterBefore(new RateLimitFilter(rateLimiter, props), CsrfOriginFilter.class)
             .addFilterBefore(new BodySizeLimitFilter(), RateLimitFilter.class); // 16 KB cap, before any body parsing
         return http.build();
     }
@@ -84,7 +87,8 @@ public class SecurityConfig {
         cfg.setAllowedOrigins(List.of(OriginParser.normalize(props.cors().allowedOrigin()))); // exact origin only; never "*"
         cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cfg.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Parchi-Token", "Idempotency-Key"));
-        cfg.setAllowCredentials(false); // Bearer header auth; no cookies
+        cfg.setAllowCredentials(true); // refresh cookie; origin list is one exact origin, never "*"
+        cfg.addExposedHeader("X-XSRF-TOKEN");
         cfg.setMaxAge(600L);
         UrlBasedCorsConfigurationSource src = new UrlBasedCorsConfigurationSource();
         src.registerCorsConfiguration("/api/**", cfg);

@@ -45,7 +45,6 @@ The browser never opens a database connection. Do not install the Neon integrati
 | `SERVER_FORWARD_HEADERS_STRATEGY` | No | `native` | Optional override. The prod profile already sets `native`. Never `framework`. |
 | `SERVER_TOMCAT_REMOTEIP_REMOTE_IP_HEADER` | No | `x-forwarded-for` | Optional override. The prod profile already sets `x-forwarded-for`. |
 | `SERVER_TOMCAT_REMOTEIP_PROTOCOL_HEADER` | No | `x-forwarded-proto` | Optional override. The prod profile already sets `x-forwarded-proto`. |
-| `AI_ENABLED` | No | `false` | Leave off for the MVP. |
 | `PORT` | Set by Render | `10000` | The image binds `${PORT:-8080}`. `application.yml` also reads `PORT`. |
 
 Hikari defaults live in `application-prod.yml` and can be overridden:

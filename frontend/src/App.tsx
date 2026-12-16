@@ -1,6 +1,8 @@
-import { Component, lazy, Suspense, type ReactNode } from "react";
+import { Component, lazy, Suspense, useState, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthContext";
 import { AuthScreen } from "@/components/AuthScreen";
+import { CustomerHome } from "@/components/CustomerHome";
+import { PublicShopPage } from "@/components/PublicShopPage";
 import { SiteFooter, SiteHeader, Wordmark } from "@/components/chrome";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +15,11 @@ const CustomerParchi = lazy(() => import("@/components/CustomerParchi").then((m)
 /** Tiny client-side routing: /p/<shopSlug> is the zero-login customer page; everything else is the shopkeeper app. */
 function customerSlug(): string | null {
   const m = /^\/p\/([a-z0-9][a-z0-9-]{0,58}[a-z0-9])\/?$/i.exec(window.location.pathname);
+  return m ? m[1].toLowerCase() : null;
+}
+
+function arrangedSlug(): string | null {
+  const m = /^\/s\/([a-z0-9][a-z0-9-]{0,58}[a-z0-9])\/?$/i.exec(window.location.pathname);
   return m ? m[1].toLowerCase() : null;
 }
 
@@ -42,6 +49,9 @@ class RouteBoundary extends Component<{ children: ReactNode }, { failed: boolean
 }
 
 export default function App() {
+  if (window.location.pathname.replace(/\/$/, "") === "/my") return <CustomerHome />;
+  const arranged = arrangedSlug();
+  if (arranged) return <PublicShopPage slug={arranged} />;
   const slug = customerSlug();
   return (
     <RouteBoundary>
@@ -53,12 +63,16 @@ export default function App() {
 }
 
 function ShopkeeperApp() {
-  const { session } = useAuth();
+  const { ready, session } = useAuth();
+  const { t } = useI18n();
+  const shopkeeper = session?.user.role === "SHOPKEEPER" && session.shop ? session : null;
   return (
     <div className="flex min-h-svh flex-col">
       <SiteHeader />
       <main id="content" tabIndex={-1} className="flex-1">
-        {session ? (
+        {!ready ? (
+          <p className="px-4 py-20 text-center text-sm text-muted-foreground">{t.authRestoring}</p>
+        ) : shopkeeper ? (
           <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
             <ShopDashboard />
           </div>
@@ -73,6 +87,8 @@ function ShopkeeperApp() {
 
 function Landing() {
   const { t } = useI18n();
+  const { session } = useAuth();
+  const [mode, setMode] = useState<"login" | "register">("login");
   const steps = [
     { n: "01", title: t.stepRatesTitle, body: t.stepRatesBody },
     { n: "02", title: t.stepListTitle, body: t.stepListBody },
@@ -92,9 +108,14 @@ function Landing() {
               </span>
             </h1>
             <p className="mt-4 max-w-md text-lg leading-relaxed text-muted-foreground">{t.tagline}</p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Button type="button" onClick={() => { setMode("login"); document.getElementById("shop-auth")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>{t.signIn}</Button>
+              <Button type="button" variant="outline" onClick={() => { setMode("register"); document.getElementById("shop-auth")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>{t.createShop}</Button>
+              {session?.user.role === "CUSTOMER" && <Button variant="ghost" asChild><a href="/my">{t.custMyParchis}</a></Button>}
+            </div>
           </div>
-          <div className="rise rise-2">
-            <AuthScreen />
+          <div id="shop-auth" className="rise rise-2">
+            <AuthScreen mode={mode} onMode={setMode} />
           </div>
         </div>
       </section>
