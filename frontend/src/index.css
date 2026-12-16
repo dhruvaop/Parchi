@@ -208,14 +208,14 @@
 }
 
 /* Indic vowel signs break when letters are tracked or forced to capitals. */
-:is(:lang(hi), :lang(bn), :lang(mr), :lang(ta), :lang(te), :lang(gu), :lang(kn), :lang(ml), :lang(pa), :lang(or)) :where(h1, h2, h3, h4, .kicker, .hero-promise, [class*="tracking-"], [class*="uppercase"]) {
+:is(:lang(hi), :lang(bn), :lang(as), :lang(mr), :lang(ta), :lang(te), :lang(gu), :lang(kn), :lang(ml), :lang(pa), :lang(or)) :where(h1, h2, h3, h4, .kicker, .hero-promise, [class*="tracking-"], [class*="uppercase"]) {
   letter-spacing: 0;
   text-transform: none;
 }
-:is(:lang(hi), :lang(bn), :lang(mr), :lang(ta), :lang(te), :lang(gu), :lang(kn), :lang(ml), :lang(pa), :lang(or)) .hero-promise {
+:is(:lang(hi), :lang(bn), :lang(as), :lang(mr), :lang(ta), :lang(te), :lang(gu), :lang(kn), :lang(ml), :lang(pa), :lang(or)) .hero-promise {
   line-height: 1.45;
 }
-:is(:lang(hi), :lang(bn), :lang(mr), :lang(ta), :lang(te), :lang(gu), :lang(kn), :lang(ml), :lang(pa), :lang(or)) .wordmark-latin {
+:is(:lang(hi), :lang(bn), :lang(as), :lang(mr), :lang(ta), :lang(te), :lang(gu), :lang(kn), :lang(ml), :lang(pa), :lang(or)) .wordmark-latin {
   letter-spacing: -0.045em;
   text-transform: none;
 }
