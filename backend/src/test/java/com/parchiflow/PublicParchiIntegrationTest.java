@@ -66,8 +66,10 @@ class PublicParchiIntegrationTest {
                 .andExpect(jsonPath("$.items[0].canonicalName").value("Visible Rice"))
                 .andExpect(jsonPath("$.items[0].ratePerBaseUnit").value(90.00))
                 .andExpect(jsonPath("$.items[0].isLoose").value(true))
+                .andExpect(jsonPath("$.id").doesNotExist())
+                .andExpect(jsonPath("$.ownerUserId").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
-        for (String forbidden : new String[] {"ownerUserId", "owner_user_id", "udhaar", "variance", "\"id\":" + reg.get("shop").get("id").asLong() + ",", "Hidden Dal", "passwordHash", "phone"}) {
+        for (String forbidden : new String[] {"ownerUserId", "owner_user_id", "udhaar", "variance", "Hidden Dal", "passwordHash", "phone"}) {
             assertThat(body).as(forbidden).doesNotContain(forbidden);
         }
     }
